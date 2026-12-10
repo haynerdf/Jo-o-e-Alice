@@ -172,3 +172,8 @@ h3.nm{margin:0}
 .nv{font-size:14px}
 }
 @media (min-width:901px) and (max-width:1040px){.nv{font-size:12.5px;padding:0 8px;letter-spacing:0}}
+
+.banner{background:#f6e9f1;line-height:0}
+.banner picture{display:block;max-width:1600px;margin:0 auto}
+.banner img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center 30%}
+@media (min-width:901px){.banner img{aspect-ratio:21/8}}
