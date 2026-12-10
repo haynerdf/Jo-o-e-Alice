@@ -1,0 +1,115 @@
+// Aba Produtos: lista, busca, criar, editar (inclusive foto e medidas do frete) e excluir.
+import * as db from "./client.js";
+import { $, $$, esc, toast, busy, num, enc, newId, dialog, field } from "./ui.js";
+import { money } from "../utils.js";
+import { thumbUrl } from "../media.js";
+import { processImage } from "./images.js";
+
+let products = [], cats = [], q = "", pane;
+const dlg = dialog("pDlg");
+let pending = null; // foto escolhida, ainda não enviada
+
+const catName = (id) => cats.find((c) => c.id === id)?.name?.trim() || "Sem categoria";
+const thumb = (p) => (p.img ? `<img class="thumb" alt="" loading="lazy" src="${esc(thumbUrl(p))}">` : `<span class="thumb" aria-hidden="true">${esc(p.emoji || "🧸")}</span>`);
+
+export async function render(el) {
+  pane = el;
+  pane.innerHTML = '<p class="muted">Carregando produtos…</p>';
+  [products, cats] = await Promise.all([db.select("products", "select=*&order=name.asc"), db.select("categories", 'select=id,name&order=order.asc')]);
+  draw();
+}
+
+function draw() {
+  const t = q.trim().toLowerCase();
+  const list = products.filter((p) => !t || `${p.name} ${p.ref} ${catName(p.cat)}`.toLowerCase().includes(t));
+  pane.innerHTML = `<h2>Produtos <span class="count">${products.length}</span></h2>
+    <div class="tools"><input type="search" id="pq" placeholder="Buscar por nome, ref ou categoria" value="${esc(q)}" aria-label="Buscar produto"><button class="btn" id="pNew">＋ Novo produto</button></div>
+    ${list.map((p) => `<div class="item">${thumb(p)}
+      <div class="txt"><b>${esc(p.name)}</b><small>${esc(catName(p.cat))}${p.ref ? " · ref " + esc(p.ref) : ""}</small><br>
+        <b>${p.price > 0 ? money(p.price) : "Sob consulta"}</b>
+        ${!p.active ? '<span class="tag off">Oculto</span>' : ""}${p.sold_out ? '<span class="tag warn">Esgotado</span>' : ""}${p.featured ? '<span class="tag">Destaque</span>' : ""}</div>
+      <div class="go"><button class="btn sm alt" data-edit="${esc(p.id)}">Editar</button></div></div>`).join("") || '<p class="muted">Nenhum produto encontrado.</p>'}`;
+  $("#pq", pane).oninput = (e) => { q = e.target.value; const pos = e.target.selectionStart; draw(); const i = $("#pq", pane); i.focus(); i.setSelectionRange(pos, pos); };
+  $("#pNew", pane).onclick = () => open(null);
+  $$("[data-edit]", pane).forEach((b) => (b.onclick = () => open(products.find((p) => p.id === b.dataset.edit))));
+}
+
+function open(p) {
+  pending = null;
+  const n = !p;
+  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
+  dlg.innerHTML = `<h3>${n ? "Novo produto" : "Editar produto"}</h3>
+  <form id="pForm" class="form" novalidate>
+    ${field("Nome", "name", p.name, "w required")}
+    ${field("Referência", "ref", p.ref)}
+    <label class="f">Categoria<select name="cat"><option value="">Sem categoria</option>${cats.map((c) => `<option value="${esc(c.id)}"${c.id === p.cat ? " selected" : ""}>${esc(c.name.trim())}</option>`).join("")}</select></label>
+    ${field("Preço (R$)", "price", p.price === "" ? "" : Number(p.price).toFixed(2).replace(".", ","), 'inputmode="decimal"', "<small>Deixe 0 para mostrar “Sob consulta”.</small>")}
+    ${field("Preço antigo (R$)", "old_price", Number(p.old_price) > 0 ? Number(p.old_price).toFixed(2).replace(".", ",") : "", 'inputmode="decimal"', "<small>Opcional: aparece riscado.</small>")}
+    ${field("Tamanhos", "sizes", p.sizes, "w", "<small>Separe por vírgula. Ex.: P,M,G ou 2,4,6,8</small>")}
+    <label class="f w">Descrição<textarea name="desc">${esc(p.desc)}</textarea></label>
+    <div class="w"><div class="imgbox"><img id="pImg" alt="" ${p.img ? `src="${esc(thumbUrl(p))}"` : "hidden"}>
+      <label class="f" style="flex:1">Foto<input type="file" id="pFile" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG ou WEBP. O painel reduz e otimiza sozinho.</small></label></div></div>
+    <fieldset class="w"><legend>Embalagem (usada no cálculo do frete)</legend><div class="form">
+      ${field("Peso (kg)", "weight_kg", String(p.weight_kg).replace(".", ","), 'inputmode="decimal"')}
+      ${field("Comprimento (cm)", "length_cm", String(p.length_cm).replace(".", ","), 'inputmode="decimal"')}
+      ${field("Largura (cm)", "width_cm", String(p.width_cm).replace(".", ","), 'inputmode="decimal"')}
+      ${field("Altura (cm)", "height_cm", String(p.height_cm).replace(".", ","), 'inputmode="decimal"')}
+    </div></fieldset>
+    <label class="chk"><input type="checkbox" name="active"${p.active ? " checked" : ""}>Aparece na loja</label>
+    <label class="chk"><input type="checkbox" name="featured"${p.featured ? " checked" : ""}>Destaque</label>
+    <label class="chk"><input type="checkbox" name="sold_out"${p.sold_out ? " checked" : ""}>Esgotado</label>
+    <p class="formerr w" id="pErr" role="alert" hidden></p>
+    <div class="row w">${n ? "" : '<button class="btn ghost" type="button" id="pDel" style="color:#b4233f">Excluir</button>'}<button class="btn ghost" type="button" id="pCancel">Cancelar</button><button class="btn" type="submit" id="pSave">Salvar</button></div>
+  </form>`;
+  const form = $("#pForm", dlg), err = (m) => { const e = $("#pErr", dlg); e.textContent = m; e.hidden = !m; };
+
+  $("#pFile", dlg).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      err(""); pending = await processImage(f);
+      const im = $("#pImg", dlg); im.src = URL.createObjectURL(pending.jpg); im.hidden = false;
+    } catch (x) { pending = null; e.target.value = ""; err(x.message); }
+  };
+  $("#pCancel", dlg).onclick = () => dlg.close();
+  $("#pDel", dlg)?.addEventListener("click", async (e) => {
+    if (!confirm(`Excluir "${p.name}"? Pedidos antigos continuam guardados.`)) return;
+    await busy(e.target, "Excluindo…", async () => { await db.remove("products", `id=eq.${enc(p.id)}`); products = products.filter((x) => x.id !== p.id); dlg.close(); draw(); toast("Produto excluído."); });
+  });
+
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const f = form.elements, g = (k) => f[k].value;
+    const row = {
+      name: g("name").trim(), ref: g("ref").trim(), cat: g("cat") || null, sizes: g("sizes").split(",").map((s) => s.trim()).filter(Boolean).join(","),
+      desc: g("desc").trim(), price: num(g("price")), old_price: num(g("old_price")) || 0,
+      weight_kg: num(g("weight_kg")), length_cm: num(g("length_cm")), width_cm: num(g("width_cm")), height_cm: num(g("height_cm")),
+      active: f.active.checked, featured: f.featured.checked, sold_out: f.sold_out.checked,
+    };
+    if (row.name.length < 2) return err("Informe o nome do produto.");
+    if (!(row.price >= 0)) return err("Informe o preço (use 0 para “Sob consulta”).");
+    if (row.old_price < 0) return err("Preço antigo inválido.");
+    if (!(row.weight_kg > 0 && row.weight_kg <= 100)) return err("Peso inválido (entre 0,01 e 100 kg).");
+    for (const [k, nm] of [["length_cm", "Comprimento"], ["width_cm", "Largura"], ["height_cm", "Altura"]]) if (!(row[k] > 0 && row[k] <= 200)) return err(`${nm} inválido (entre 1 e 200 cm).`);
+    err("");
+    await busy($("#pSave", dlg), "Salvando…", async () => {
+      const id = n ? newId("p") : p.id;
+      if (pending) row.img = await send(id, pending);
+      const saved = n ? await db.insert("products", { id, ...row }) : await db.update("products", `id=eq.${enc(id)}`, row);
+      products = n ? [...products, saved] : products.map((x) => (x.id === id ? saved : x));
+      products.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      dlg.close(); draw(); toast("Produto salvo.");
+    });
+  };
+  dlg.showModal();
+}
+
+/** Envia JPG + WebP 900/480 e devolve o endereço público do JPG. */
+async function send(id, img) {
+  const base = `p/${id}-${Date.now().toString(36)}`;
+  const hasWebp = img.webp900 && img.webp480;
+  // Sem WebP no navegador: usa extensão .jpeg, e a vitrine entende que não há versões WebP.
+  const main = `${base}.${hasWebp ? "jpg" : "jpeg"}`;
+  await db.upload(main, img.jpg);
+  if (hasWebp) { await db.upload(`${base}-900.webp`, img.webp900); await db.upload(`${base}-480.webp`, img.webp480); }
+  return db.publicUrl(main);
+}

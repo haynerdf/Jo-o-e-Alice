@@ -63,10 +63,20 @@ Sem o token, os valores dos Correios são uma **estimativa** (aparece o aviso na
 
 Não é preciso mudar o site. Para Frenet ou Correios direto, troque só o bloco "3) Correios e transportadoras" em `supabase/functions/shipping-quote/index.ts`.
 
-## Ver pedidos e clientes
+## Painel de edição (`admin.html`)
 
-Os dados pessoais **não** têm leitura pública. Veja em Supabase → Table Editor → `orders` e `customers`.
-Para dar acesso a um painel administrativo futuro: `insert into public.admins (email) values ('seu@email.com');`
+Abra `.../admin.html` (a página não é indexada pelos buscadores). Abas: **Pedidos** (status e WhatsApp do cliente), **Produtos**
+(preço, tamanhos, fotos, medidas do frete, ocultar/esgotado/destaque), **Categorias** (menu e submenus), **Loja** (textos, contato,
+endereço), **Frete** (CEP de origem, frete grátis, entrega local) e **Clientes** (CPF aparece mascarado; "Mostrar CPF" é para nota fiscal).
+
+**Primeiro acesso (uma vez):**
+1. Supabase → Authentication → Users → *Add user* (e-mail e senha, marcando *Auto Confirm User*).
+2. Em Authentication → Sign In / Providers, desligue *Allow new users to sign up* (só você entra).
+3. Abra `admin.html`, entre com esse e-mail e senha e digite o **código de primeiro acesso** (uso único; guardado como hash no Vault do Supabase).
+Para dar acesso a outra pessoa depois: crie o usuário e rode `insert into public.admins (email) values ('pessoa@email.com');`
+
+As fotos enviadas pelo painel vão para o bucket público `produtos`; o painel já gera o JPG e as versões WebP (900 e 480 px).
+O acesso é decidido pelo banco (`is_admin()` + RLS): a página é pública, mas sem login ela não lê nem grava nada.
 
 ## Segurança do pedido
 
@@ -93,13 +103,13 @@ Se o preço de frete mudar entre a tela e o envio, o aviso "O frete foi atualiza
 
 ## Testes
 
-`cd tests && npm i playwright && npx playwright install chromium && node e2e.js` roda 33 verificações com a rede simulada
-(vitrine, frete, cadastro, pedido, WhatsApp, link direto de produto). Também roda no GitHub Actions a cada envio.
+`npm i && npx playwright install chromium && npm test` roda 65 verificações com a rede simulada
+(vitrine, frete, cadastro, pedido, WhatsApp, link direto de produto e todas as telas do painel). Também roda no GitHub Actions a cada envio.
 
 ## Limitações conhecidas (leia antes de divulgar a loja)
 
-- **CPF e endereço ficam em texto no banco** (protegidos por RLS e sem leitura pública). O CPF é necessário para nota fiscal; se preferir, dá para criptografá-lo. A política de privacidade está em `privacidade.html` (revise com seu contador ou advogado).
+- **CPF cifrado em repouso** (migração `005`): chave no Supabase Vault, busca por duplicidade com HMAC, pedidos guardam só o CPF mascarado. Protege contra vazamento de backup/export e leitura pelo Table Editor; não protege contra quem tem acesso total ao projeto Supabase. A política de privacidade está em `privacidade.html` (revise com seu contador ou advogado).
 - **Sem pagamento online.** O pedido segue pelo WhatsApp.
-- **Sem painel de edição de produtos nesta versão.** Edite produtos, preços e fotos no Table Editor do Supabase (as fotos novas vão em `imagens/` e o caminho em `products.img`).
+- Fotos excluídas ou trocadas pelo painel continuam no bucket (não são apagadas automaticamente).
 - **Sem pré-renderização por produto:** os buscadores veem a página inicial completa, mas os produtos são montados por JavaScript. Para ranquear produto a produto seria preciso gerar páginas estáticas.
 - Cadastro já existente (mesmo CPF) em outro aparelho não é alterado; o cliente é orientado a falar com a loja.

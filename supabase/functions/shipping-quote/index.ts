@@ -108,12 +108,13 @@ Deno.serve(async (req) => {
     const fitsCorreios = weight <= 30 && sideMax <= 105 && length + width + height <= 200;
     let source = "estimativa";
     const token = Deno.env.get("MELHOR_ENVIO_TOKEN");
+    let fallback: string | null = token ? null : "sem_token"; // por que caiu na estimativa (aparece na resposta)
     if (token && !isLocal) {
       try {
         const base = Deno.env.get("MELHOR_ENVIO_ENV") === "sandbox" ? "https://sandbox.melhorenvio.com.br" : "https://melhorenvio.com.br";
         const r = await fetch(`${base}/api/v2/me/shipment/calculate`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json", "User-Agent": "JoaoeAliceKids (loja)" },
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json", "User-Agent": Deno.env.get("MELHOR_ENVIO_UA") ?? "JoaoeAliceKids (loja)" },
           body: JSON.stringify({
             from: { postal_code: cfg.origin_cep }, to: { postal_code: cep },
             products: lines.map((l) => ({ id: l.id, width: Number(l.width_cm), height: Number(l.height_cm), length: Number(l.length_cm), weight: Number(l.weight_kg), insurance_value: Number(l.price), quantity: l.qty })),
@@ -121,20 +122,32 @@ Deno.serve(async (req) => {
           signal: AbortSignal.timeout(8000),
         });
         const list = await r.json();
+        if (!r.ok || !Array.isArray(list)) {
+          fallback = `melhor_envio_http_${r.status}`;
+          console.error("Melhor Envio respondeu", r.status, JSON.stringify(list).slice(0, 300));
+        }
         const before = opts.length;
+        // Correios (PAC/SEDEX) sempre; das demais transportadoras, só as 2 mais baratas (lista curta para o cliente).
+        const found: { correios: boolean; o: any }[] = [];
         for (const s of Array.isArray(list) ? list : []) {
           if (s.error || !s.price) continue;
           const correios = /correios/i.test(s.company?.name ?? "");
-          const nm = String(s.name);
-          opts.push({
-            code: correios ? (/sedex/i.test(nm) ? "sedex" : /pac/i.test(nm) ? "pac" : "correios") : `transportadora_${s.id}`,
-            name: correios ? `Correios ${nm}` : `${s.company?.name ?? "Transportadora"} ${nm}`,
-            carrier: s.company?.name ?? "", price: Number(s.custom_price ?? s.price),
-            days: days(Number(s.delivery_range?.max ?? s.delivery_time ?? 0)),
+          const nm = String(s.name).replace(/^\.+/, "");
+          found.push({
+            correios,
+            o: {
+              code: correios ? (/sedex/i.test(nm) ? "sedex" : /pac/i.test(nm) ? "pac" : "correios") : `transportadora_${s.id}`,
+              name: correios ? `Correios ${nm}` : `${s.company?.name ?? "Transportadora"} ${nm}`,
+              carrier: s.company?.name ?? "", price: Number(s.custom_price ?? s.price),
+              days: days(Number(s.delivery_range?.max ?? s.delivery_time ?? 0)),
+            },
           });
         }
+        const others = found.filter((f) => !f.correios).sort((x, y) => x.o.price - y.o.price).slice(0, 2);
+        for (const f of [...found.filter((f) => f.correios), ...others]) opts.push(f.o);
+        if (opts.length === before && !fallback) fallback = "melhor_envio_sem_opcoes";
         if (opts.length > before) source = "melhor_envio";
-      } catch (e) { console.error("Melhor Envio falhou, usando estimativa", e); }
+      } catch (e) { fallback = "melhor_envio_erro"; console.error("Melhor Envio falhou, usando estimativa", e); }
     }
     if (source === "estimativa" && !isLocal) {
       const reg = addr ? (addr.uf === cfg.local_uf ? "same" : REGION[addr.uf] ?? "SE") : "SE";
@@ -157,7 +170,7 @@ Deno.serve(async (req) => {
     return out({
       address: addr ?? { cep }, address_unverified: addr === undefined,
       subtotal, free_min: Number(cfg.free_min), missing_for_free: freeBySubtotal ? 0 : r2(Number(cfg.free_min) - subtotal),
-      source, options: opts,
+      source, fallback_reason: source === "estimativa" && !isLocal ? fallback : null, options: opts,
     });
   } catch (e) {
     console.error(e);
