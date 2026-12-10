@@ -163,3 +163,12 @@ h3.nm{margin:0}
 .doc h2{font-size:20px;margin:26px 0 6px}
 .doc ul{padding-left:20px}.doc li{margin:4px 0}
 .doc a{color:var(--blue-d);font-weight:600}
+
+/* menu superior: linha própria abaixo de logo/busca (não fica mais escondido atrás da busca) */
+@media (min-width:901px){
+.hd{flex-wrap:wrap;row-gap:0}
+.hd>.nvd{order:10;flex:0 0 100%;margin:0;height:44px;border-top:1px solid var(--line);overflow:visible}
+.search{flex:1 1 260px;max-width:520px;margin-left:auto}
+.nv{font-size:14px}
+}
+@media (min-width:901px) and (max-width:1040px){.nv{font-size:12.5px;padding:0 8px;letter-spacing:0}}
