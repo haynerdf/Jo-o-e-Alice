@@ -3,6 +3,7 @@ import { $, digits, bindMask, maskCPF, maskPhone, maskCEP, validCPF, validEmail,
 import { saveCustomer, getCustomer, lookupCep, createOrder } from "./api.js";
 import { STORAGE_KEYS } from "./config.js";
 import { cart } from "./cart.js";
+import { avatar, fmtTel } from "./sellers.js";
 import { shipping, mountShippingResult, daysText } from "./shipping.js";
 
 const dlg = $("#ckDlg");
@@ -16,13 +17,13 @@ let pickup = false;
 let token = storage.get(STORAGE_KEYS.customerToken);
 let lookupCtrl = null;
 let onDone = () => {};
-let getWhats = () => "";
+let getSellers = () => [];
 
 export const hasSavedCustomer = () => !!token;
 
-export function initCheckout({ onOrderDone, whats }) {
+export function initCheckout({ onOrderDone, sellers }) {
   onDone = onOrderDone;
-  getWhats = whats;
+  getSellers = sellers;
   $("#ckForm [name=uf]").innerHTML = '<option value="">UF</option>' + UFS.map((u) => `<option>${u}</option>`).join("");
   bindMask(f("cpf"), maskCPF);
   bindMask(f("whatsapp"), maskPhone);
@@ -35,11 +36,24 @@ export function initCheckout({ onOrderDone, whats }) {
   f("whatsapp").addEventListener("blur", () => { if (f("whatsapp").value) check(f("whatsapp"), validPhone(f("whatsapp").value), "Telefone inválido"); });
   form.addEventListener("input", (e) => { e.target.removeAttribute("aria-invalid"); hideError(); });
   form.addEventListener("submit", onSubmit);
+  $("#ckSellerList").addEventListener("change", () => form.querySelectorAll(".seller").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked)));
   $("#ckMode").addEventListener("change", (e) => { if (e.target.name === "modo") setMode(e.target.value === "retirada"); });
   $("#ckCancel").onclick = () => dlg.close();
 }
 
 /** Retirada na loja: só nome e WhatsApp; esconde CPF, e-mail e endereço. */
+/** Escolha do vendedor (só aparece quando há 2 WhatsApps). */
+function renderSellers() {
+  const list = getSellers(), box = $("#ckSellers");
+  box.hidden = list.length < 2 || editOnly;
+  $("#ckSellerList").innerHTML = list.map((v, i) => `<label class="seller${i === 0 ? " on" : ""}"><input type="radio" name="vendedor" value="${v.id}"${i === 0 ? " checked" : ""}>${avatar(v, 48)}<span class="who"><b>${v.name.replace(/[<>&"]/g, "")}</b><small>${fmtTel(v.whats)}</small></span></label>`).join("");
+}
+function chosenSeller() {
+  const list = getSellers();
+  const id = Number(form.querySelector("[name=vendedor]:checked")?.value);
+  return list.find((v) => v.id === id) ?? list[0] ?? null;
+}
+
 function setMode(p) {
   pickup = p && !editOnly;
   form.querySelectorAll("[data-full]").forEach((el) => { el.hidden = pickup; });
@@ -47,6 +61,7 @@ function setMode(p) {
   $("#ckShipWrap").hidden = editOnly || pickup;
   $("#ckMode").hidden = editOnly;
   for (const r of form.elements.modo) { r.checked = (r.value === "retirada") === pickup; r.closest(".mode").classList.toggle("on", r.checked); }
+  renderSellers();
   hideError();
   setBusy(false);
 }
@@ -171,7 +186,7 @@ async function onSubmit(e) {
     }
     const order = await createOrder({
       customerId: res.id,
-      snapshot: { ...payload, cpf: digits(payload.cpf), whatsapp: digits(payload.whatsapp), cep: digits(payload.cep) },
+      snapshot: { ...payload, vendedor: chosenSeller()?.name ?? "", cpf: digits(payload.cpf), whatsapp: digits(payload.whatsapp), cep: digits(payload.cep) },
       items: cart.lines().map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
       shipping: (({ code, name, price, days }) => ({ code, name, price, days, cep: digits(payload.cep) }))(shipping.state.selected),
     });
@@ -179,7 +194,8 @@ async function onSubmit(e) {
     cart.clear();
     dlg.close();
     const priceChanged = Math.abs(order.shipping - shipping.state.selected.price) > 0.009;
-    onDone({ order, priceChanged, whatsUrl: `https://wa.me/${digits(getWhats())}?text=${encodeURIComponent(msg)}`, existingWithoutToken: res.existing && !res.token });
+    const seller = chosenSeller();
+    onDone({ order, priceChanged, sellerName: getSellers().length > 1 ? seller?.name : "", whatsUrl: `https://wa.me/${seller?.whats ?? ""}?text=${encodeURIComponent(msg)}`, existingWithoutToken: res.existing && !res.token });
   } catch (err) {
     showError(err.message);
   } finally { setBusy(false); }
@@ -190,16 +206,17 @@ async function sendPickup(payload) {
   const opt = shipping.state.data?.options.find((o) => o.code === "retirada");
   const ship = { code: "retirada", name: "Retirar na loja", price: 0, days: opt?.days ?? 1 };
   const c = { nome: payload.nome.trim(), whatsapp: maskPhone(payload.whatsapp) };
+  const seller = chosenSeller();
   const order = await createOrder({
     customerId: null,
-    snapshot: { nome: c.nome, whatsapp: digits(payload.whatsapp) },
+    snapshot: { nome: c.nome, whatsapp: digits(payload.whatsapp), vendedor: seller?.name ?? "" },
     items: cart.lines().map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
     shipping: { ...ship, cep: "" },
   });
   const msg = buildWhatsAppMessage(order, c, ship);
   cart.clear();
   dlg.close();
-  onDone({ order, priceChanged: false, whatsUrl: `https://wa.me/${digits(getWhats())}?text=${encodeURIComponent(msg)}`, existingWithoutToken: false });
+  onDone({ order, priceChanged: false, sellerName: getSellers().length > 1 ? seller?.name : "", whatsUrl: `https://wa.me/${seller?.whats ?? ""}?text=${encodeURIComponent(msg)}`, existingWithoutToken: false });
 }
 
 function buildWhatsAppMessage(order, c, ship) {

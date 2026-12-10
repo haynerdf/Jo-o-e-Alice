@@ -4,6 +4,7 @@ import { $, esc, money, digits, maskCEP, storage } from "./utils.js";
 import { STORAGE_KEYS } from "./config.js";
 import { cart } from "./cart.js";
 import { shipping, mountShippingResult, bindCepForm } from "./shipping.js";
+import { getSellers, fmtTel, avatar } from "./sellers.js";
 import { cartIcon, waIcon, igIcon } from "./icons.js";
 import { initCheckout, openCheckout, hasSavedCustomer } from "./checkout.js";
 import { pictureHtml, hasImg } from "./media.js";
@@ -35,13 +36,12 @@ function renderTop() {
   if (s.banner_title) $("#hTitle").textContent = s.banner_title;
   if (s.banner_text) $("#hText").textContent = s.banner_text;
 
-  const fmtTel = (d) => d.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
   const ig = String(s.instagram || "").trim();
   const igUrl = ig ? (ig.startsWith("https://") ? ig : `https://instagram.com/${encodeURIComponent(ig.replace(/^@/, ""))}`) : "";
   const igTxt = ig ? "@" + ig.replace(/\/+$/, "").split("/").pop().replace(/^@/, "") : "";
   const map = s.maps_url?.startsWith("https://") ? s.maps_url : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((s.name || "") + " " + (s.address || ""))}`;
-  const wa = (n) => { const d = digits(n); return d ? `<p class="ct"><a href="https://wa.me/${esc(d)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(fmtTel(d))}">${waIcon()}<span>${esc(fmtTel(d))}</span></a></p>` : ""; };
-  const contact = [wa(s.whats), wa(s.whats2), igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>${esc(igTxt)}</span></a></p>`].filter(Boolean).join("");
+  const wa = (v) => `<p class="ct sel"><a href="https://wa.me/${esc(v.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(v.name)} ${esc(fmtTel(v.whats))}">${avatar(v, 40)}<span class="who"><b>${esc(v.name)}</b><span class="wn">${waIcon()}${esc(fmtTel(v.whats))}</span></span></a></p>`;
+  const contact = [...getSellers(s).map(wa), igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>${esc(igTxt)}</span></a></p>`].filter(Boolean).join("");
   $("#foot").innerHTML =
     `<section class="fc"><h3><span class="fi" aria-hidden="true">📍</span>Endereço</h3><p>${esc(s.address)}</p><a class="fl" href="${esc(map)}" target="_blank" rel="noopener">Ver localização no mapa</a></section>` +
     `<section class="fc"><h3><span class="fi" aria-hidden="true">🕘</span>Horário de atendimento</h3><p>${esc(s.hours)}</p></section>` +
@@ -190,7 +190,7 @@ async function init() {
   $("#cartBtnIc").innerHTML = cartIcon();
   $("#cartTitleIc").innerHTML = cartIcon("big");
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-  initCheckout({ onOrderDone, whats: () => settings.whats });
+  initCheckout({ onOrderDone, sellers: () => getSellers(settings) });
 
   $("#cartBtn").onclick = openCart;
   $("#cartClose").onclick = () => $("#cartDlg").close();
@@ -259,9 +259,10 @@ function onOrderDone(r) {
     wa.hidden = true;
   } else {
     title.textContent = `Pedido #${r.order.id} criado!`;
-    $("#okText").textContent = `Total: ${money(r.order.total)}. Toque no botão abaixo para enviar o pedido no WhatsApp da loja e combinar o pagamento.${shipNote}${note}`;
+    $("#okText").textContent = `Total: ${money(r.order.total)}. Toque no botão abaixo para enviar o pedido no WhatsApp e combinar o pagamento.${shipNote}${note}`;
     wa.hidden = false;
     wa.href = r.whatsUrl;
+    wa.textContent = r.sellerName ? `Abrir WhatsApp de ${r.sellerName} e enviar o pedido` : "Abrir WhatsApp e enviar o pedido";
   }
   dlg.showModal();
 }

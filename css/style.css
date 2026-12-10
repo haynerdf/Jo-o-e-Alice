@@ -199,3 +199,23 @@ h3.nm{margin:0}
 .ct .ic{width:26px;height:26px}
 .ic-wa{color:#128c4a}
 .ic-ig{color:#c2257f}
+
+/* vendedores */
+.av{width:44px;height:44px;border-radius:50%;object-fit:cover;flex:none;background:var(--pink-s);border:2px solid #fff;box-shadow:0 0 0 2px var(--pink)}
+.av0{display:inline-grid;place-items:center;font-weight:600;color:var(--pink-d);font-size:18px}
+.ct.sel a{gap:12px}
+.ct .who{display:flex;flex-direction:column;line-height:1.25}
+.ct .wn{display:inline-flex;align-items:center;gap:6px;font-weight:500;color:var(--muted)}
+.ct .wn .ic{width:16px;height:16px}
+.ct.sel .ic-wa{width:16px;height:16px}
+.sellers{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:14px 0;background:var(--bg)}
+.sellers legend{font-weight:600;padding:0 6px;font-size:15px}
+.sellers[hidden]{display:none}
+#ckSellerList{display:grid;gap:8px}
+.seller{position:relative;display:flex;align-items:center;gap:12px;border:2px solid var(--line);border-radius:14px;padding:8px 12px;background:#fff;cursor:pointer}
+.seller.on{border-color:#128c4a;background:#eefaf3}
+.seller input{position:absolute;opacity:0;pointer-events:none}
+.seller:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.seller .who{display:flex;flex-direction:column}
+.seller small{color:var(--muted)}
+.av,.av0{box-sizing:border-box}

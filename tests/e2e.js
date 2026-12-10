@@ -6,7 +6,7 @@ const srv = http.createServer((q,s)=>{ let p = decodeURIComponent(q.url.split('?
   fs.readFile(f,(e,d)=>{ if(e){s.writeHead(404);s.end();return;} s.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'}); s.end(d);});}).listen(8765);
 
 const SB='https://wyfkfqeyrddxuzdftqsu.supabase.co';
-const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
+const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',whats_name:'Ana',whats2_name:'Bruno',whats2_photo:'https://example.com/bruno.png',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
 const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null}];
 const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
  {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''}];
@@ -24,6 +24,7 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   const b = await chromium.launch(); const ctx = await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:1}); const pg = await ctx.newPage();
   pg.on('pageerror',e=>errors.push('pageerror: '+e.message)); pg.on('console',m=>{ if(m.type()==='error') errors.push('console: '+m.text()); });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r=>r.fulfill({status:200,contentType:'text/css',body:''}));
+  await ctx.route('https://example.com/**', r=>r.fulfill({status:200,contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64')}));
   await ctx.route(SB+'/**', async r=>{ const u=r.request().url(), m=r.request().method(); const body=r.request().postData(); const j=body?JSON.parse(body):null;
     const ok=(d,s=200)=>r.fulfill({status:s,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(d)});
     if(m==='OPTIONS') return r.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
@@ -113,22 +114,25 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await pk.click('#goCheckout'); await pk.waitForSelector('#ckDlg[open]');
   t('retirada: abre já no modo retirada', await pk.isChecked('[name=modo][value=retirada]'));
   t('retirada: esconde CPF, e-mail e endereço', !(await pk.isVisible('[name=cpf]')) && !(await pk.isVisible('[name=email]')) && !(await pk.isVisible('[name=endereco]')) && !(await pk.isVisible('#ckShipWrap')) && await pk.isVisible('#ckPick'));
+  t('vendedor: 2 opções (Ana e Bruno), Ana marcada', (await pk.locator('#ckSellerList .seller').count())===2 && await pk.isChecked('[name=vendedor][value="1"]') && (await pk.textContent('#ckSellerList')).includes('Bruno'));
+  await pk.click('#ckSellerList .seller:nth-child(2)');
   await pk.screenshot({path:'/tmp/jea-shot-s6_retirada.png'});
   await pk.click('#ckSubmit'); t('retirada: exige nome', (await pk.textContent('#ckErr')).includes('nome completo'));
   await pk.fill('[name=nome]','Ana Paula'); await pk.fill('[name=whatsapp]','63999341818');
   const n0=calls.length; await pk.click('#ckSubmit'); await pk.waitForSelector('#okDlg[open]');
   const nc=calls.slice(n0); const po=nc.find(c=>c[0]==='create_order'); const pj=po&&JSON.parse(po[1]);
   t('retirada: NÃO cria cadastro de cliente', !nc.some(c=>c[0]==='save_customer'));
-  t('retirada: pedido sem cliente, só nome e WhatsApp', !!pj && pj.customerId===null && pj.shipping.code==='retirada' && Object.keys(pj.snapshot).sort().join()==='nome,whatsapp');
+  t('retirada: pedido sem cliente, só nome e WhatsApp', !!pj && pj.customerId===null && pj.shipping.code==='retirada' && Object.keys(pj.snapshot).sort().join()==='nome,vendedor,whatsapp');
   const pm=decodeURIComponent((await pk.getAttribute('#okWa','href')).split('text=')[1]);
   t('retirada: mensagem do WhatsApp com "Retirada na loja"', pm.includes('Entrega: Retirada na loja') && pm.includes('Ana Paula'));
+  t('vendedor Bruno: pedido guarda o vendedor e o WhatsApp vai para o número dele', pj.snapshot.vendedor==='Bruno' && (await pk.getAttribute('#okWa','href')).startsWith('https://wa.me/5563988887777?text=') && (await pk.textContent('#okWa')).includes('Bruno'));
   t('retirada: não guarda token no aparelho', (await pk.evaluate(()=>localStorage.getItem('jea.customer.v1')))===null);
   // alternar manualmente para entrega mostra os campos de novo
   await pk.click('#okClose'); await pk.evaluate(()=>{});
 
   // X para fechar, ícones e 2º WhatsApp
   const xp=await ctx.newPage(); await xp.goto('http://localhost:8765/'); await xp.waitForSelector('.p');
-  t('rodapé: 2 WhatsApps com ícone + Instagram com ícone', (await xp.locator('#foot .ct svg.ic-wa').count())===2 && (await xp.locator('#foot .ct svg.ic-ig').count())===1 && (await xp.textContent('#foot')).includes('(63) 98888-7777'));
+  t('rodapé: 2 WhatsApps com ícone + Instagram com ícone', (await xp.locator('#foot .ct svg.ic-wa').count())===2 && (await xp.locator('#foot .ct svg.ic-ig').count())===1 && (await xp.textContent('#foot')).includes('(63) 98888-7777') && (await xp.textContent('#foot')).includes('Bruno') && (await xp.locator('#foot img.av').count())===1 && (await xp.locator('#foot .av0').count())===1);
   t('ícone do carrinho no botão do topo', (await xp.locator('#cartBtn svg.ic-cart').count())===1);
   await xp.click('#cartBtn'); await xp.waitForSelector('#cartDlg[open]');
   t('ícone do carrinho na tela do carrinho', (await xp.locator('#cartDlg h3 svg.ic-cart').count())===1);

@@ -2,8 +2,18 @@
 import * as db from "./client.js";
 import { $, esc, toast, busy, num, field } from "./ui.js";
 import { digits, validCEP, maskCEP } from "../utils.js";
+import { processAvatar } from "./images.js";
 
 const inputs = (o) => o; // (reservado para validações futuras)
+const seller = (n, title, s) => {
+  const k = n === 1 ? "whats" : "whats2", photo = s[k + "_photo"] || "";
+  return `<fieldset class="w sel" style="border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px"><legend>${title}</legend>
+    <div style="display:flex;gap:12px;align-items:center"><img id="sImg${n}" alt="" ${photo ? `src="${esc(photo)}"` : "hidden"} style="width:64px;height:64px;border-radius:50%;object-fit:cover;background:#eee"><label class="f" style="flex:1">Foto do vendedor<input type="file" id="sFile${n}" accept="image/jpeg,image/png,image/webp"></label></div>
+    ${photo ? `<label class="chk"><input type="checkbox" name="${k}_nophoto">Remover a foto</label>` : ""}
+    ${field("Nome do vendedor", k + "_name", s[k + "_name"], "", "<small>Aparece para o cliente escolher. Ex.: Ana</small>")}
+    ${field("WhatsApp (com DDD)", k, s[k], 'inputmode="numeric"', "<small>Só números. Ex.: 5563999341818. " + (n === 2 ? "Deixe vazio para não mostrar." : "") + "</small>")}
+  </fieldset>`;
+};
 const msg = (pane, text) => { const e = $(".formerr", pane); e.textContent = text; e.hidden = !text; };
 
 // ---------- Loja ----------
@@ -15,18 +25,24 @@ export async function renderStore(el) {
     ${field("Aviso no topo do site", "notice", s.notice, "w", "<small>Ex.: Frete grátis em compras acima de R$ 200,00. Deixe vazio para esconder.</small>")}
     ${field("Título principal", "banner_title", s.banner_title, "w")}
     <label class="f w">Texto abaixo do título<textarea name="banner_text">${esc(s.banner_text)}</textarea></label>
-    ${field("WhatsApp (com DDD)", "whats", s.whats, 'inputmode="numeric"', "<small>Só números. Ex.: 5563999341818</small>")}
-    ${field("2º WhatsApp (opcional)", "whats2", s.whats2, 'inputmode="numeric"', "<small>Só números. Ex.: 5563988887777. Deixe vazio para não mostrar.</small>")}
+    ${seller(1, "Vendedor 1 (WhatsApp principal)", s)}
+    ${seller(2, "Vendedor 2 (opcional)", s)}
     ${field("Instagram", "instagram", s.instagram, "", "<small>Ex.: @joaoealicekids</small>")}
     ${field("Horário de atendimento", "hours", s.hours, "w")}
     ${field("Endereço", "address", s.address, "w")}
     ${field("Link do mapa (Google Maps)", "maps_url", s.maps_url, "w")}
     <p class="formerr w" role="alert" hidden></p>
     <div class="row w"><button class="btn" type="submit" id="sSave">Salvar</button></div></form></div>`;
+  const avatars = {};
+  for (const n of [1, 2]) $(`#sFile${n}`, el).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { msg(el, ""); avatars[n] = await processAvatar(f); const im = $(`#sImg${n}`, el); im.src = URL.createObjectURL(avatars[n]); im.hidden = false; }
+    catch (x) { delete avatars[n]; e.target.value = ""; msg(el, x.message); }
+  };
   $("#sForm", el).onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
+    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "whats_name", "whats2_name", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
     row.whats = digits(row.whats);
     row.whats2 = digits(row.whats2);
     if (row.whats2 && !/^\d{12,13}$/.test(row.whats2)) return msg(el, "2º WhatsApp inválido. Use 55 + DDD + número (12 ou 13 dígitos).");
@@ -34,7 +50,13 @@ export async function renderStore(el) {
     if (row.whats && !/^\d{12,13}$/.test(row.whats)) return msg(el, "WhatsApp inválido. Use 55 + DDD + número (12 ou 13 dígitos).");
     if (row.maps_url && !/^https:\/\//.test(row.maps_url)) return msg(el, "O link do mapa precisa começar com https://");
     msg(el, "");
-    await busy($("#sSave", el), "Salvando…", async () => { await db.update("settings", "id=eq.1", { ...row, updated_at: new Date().toISOString() }); toast("Dados da loja salvos."); });
+    await busy($("#sSave", el), "Salvando…", async () => {
+      for (const n of [1, 2]) {
+        const k = n === 1 ? "whats" : "whats2";
+        if (avatars[n]) { const path = `vendedores/v${n}-${Date.now()}.jpg`; await db.upload(path, avatars[n]); row[k + "_photo"] = db.publicUrl(path); }
+        else if (f[k + "_nophoto"]?.checked) row[k + "_photo"] = "";
+      }
+      await db.update("settings", "id=eq.1", { ...row, updated_at: new Date().toISOString() }); toast("Dados da loja salvos."); renderStore(el); });
   };
 }
 

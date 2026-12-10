@@ -39,3 +39,18 @@ export async function processImage(file) {
   }
   return { jpg, webp900: webp[900] ?? null, webp480: webp[480] ?? null };
 }
+
+/** Foto do vendedor: recorte quadrado central, 320 px, JPG. */
+export async function processAvatar(file) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("Use uma foto JPG, PNG ou WEBP.");
+  if (file.size > 12 * 1024 * 1024) throw new Error("Foto muito grande (máximo 12 MB).");
+  const img = await load(file);
+  const side = Math.min(img.width, img.height);
+  if (!side) throw new Error("Não consegui abrir essa foto.");
+  const c = document.createElement("canvas");
+  c.width = c.height = 320;
+  const g = c.getContext("2d");
+  g.fillStyle = "#fff"; g.fillRect(0, 0, 320, 320);
+  g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 320, 320);
+  return blobOf(c, "image/jpeg", 0.85);
+}

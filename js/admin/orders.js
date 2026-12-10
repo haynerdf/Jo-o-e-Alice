@@ -30,7 +30,7 @@ function draw() {
     ${list.map((o) => { const c = o.customer ?? {}, sh = o.shipping ?? {}; return `<div class="card"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
       <b>#${o.id}</b><span class="tag${tagCls(o.status)}">${esc(label(o.status))}</span><small class="muted">${when(o.created_at)}</small>
       <b style="margin-left:auto">${money(o.total)}</b></div>
-      <div>${esc(c.nome || "—")} · <small class="muted">${esc(c.cidade || "")}${c.uf ? "/" + esc(c.uf) : ""}</small></div>
+      <div>${esc(c.nome || "—")} · <small class="muted">${esc(c.cidade || "")}${c.uf ? "/" + esc(c.uf) : ""}</small>${c.vendedor ? ` · <small class="muted">Enviado para: <b>${esc(c.vendedor)}</b></small>` : ""}</div>
       <details><summary>Ver detalhes</summary>
         <ul>${(o.items ?? []).map((i) => `<li>${i.qty}× ${esc(i.name)}${i.size ? ` (tam. ${esc(i.size)})` : ""} — ${money(i.price)}</li>`).join("")}</ul>
         <dl class="kv"><dt>Produtos</dt><dd>${money(o.subtotal)}</dd><dt>Entrega</dt><dd>${esc(sh.name || "—")} — ${Number(o.shipping_price) === 0 ? "Grátis" : money(o.shipping_price)}${sh.estimated ? " (estimado)" : ""}</dd>
