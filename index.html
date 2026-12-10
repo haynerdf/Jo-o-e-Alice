@@ -2,18 +2,47 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>João e Alice Kids</title>
+<title>João e Alice Kids | Enxoval de bebê, roupa infantil e móveis em Palmas-TO</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Loja de enxoval de bebê, roupa infantil e móveis em Palmas, Tocantins.">
+<meta name="description" content="Loja de enxoval de bebê, roupa infantil e móveis em Palmas, Tocantins. Vestidos, conjuntos, saída de maternidade e mais. Peça pelo site e combine no WhatsApp.">
+<meta name="theme-color" content="#c2257f">
+<link rel="canonical" href="https://haynerdf.github.io/Jo-o-e-Alice/">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+
+<meta property="og:type" content="website">
+<meta property="og:locale" content="pt_BR">
+<meta property="og:site_name" content="João e Alice Kids">
+<meta property="og:title" content="João e Alice Kids | Enxoval de bebê, roupa infantil e móveis">
+<meta property="og:description" content="A maior e melhor loja de enxoval de bebê, roupa infantil e móveis do Tocantins. Palmas-TO.">
+<meta property="og:url" content="https://haynerdf.github.io/Jo-o-e-Alice/">
+<meta property="og:image" content="https://haynerdf.github.io/Jo-o-e-Alice/assets/og-image.jpg">
+<meta name="twitter:card" content="summary_large_image">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://wyfkfqeyrddxuzdftqsu.supabase.co" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="css/style.css">
+<link rel="modulepreload" href="js/app.js">
+
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"ClothingStore","name":"João e Alice Kids",
+ "url":"https://haynerdf.github.io/Jo-o-e-Alice/","image":"https://haynerdf.github.io/Jo-o-e-Alice/assets/og-image.jpg",
+ "telephone":"+55 63 99934-1818","priceRange":"R$",
+ "address":{"@type":"PostalAddress","streetAddress":"104 Norte, Rua NE 1, LT 11","addressLocality":"Palmas","addressRegion":"TO","addressCountry":"BR"},
+ "openingHoursSpecification":[{"@type":"OpeningHoursSpecification","dayOfWeek":["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],"opens":"08:00","closes":"18:00"}],
+ "sameAs":["https://instagram.com/joaoealicekids"]}
+</script>
 </head>
 <body>
+<a class="skip" href="#ttl">Ir para os produtos</a>
 <div id="notice" hidden></div>
 
 <header>
   <div class="hd wrap">
-    <img class="logo" alt="João e Alice Kids" src="assets/logo.png">
+    <picture><source type="image/webp" srcset="assets/logo-116.webp"><img class="logo" alt="João e Alice Kids" src="assets/logo.png" width="72" height="58"></picture>
     <nav class="nvd" id="nvd" aria-label="Categorias"></nav>
     <input class="search" id="q" type="search" placeholder="Procurar produtos..." aria-label="Procurar produtos">
     <button class="hbtn" id="meBtn" hidden>Meus dados</button>
@@ -23,16 +52,19 @@
   <nav class="mnav" id="mnav" hidden aria-label="Categorias"></nav>
 </header>
 
-<section class="hero"><div class="wrap"><h1 id="hTitle"></h1><p id="hText"></p></div></section>
+<!-- Texto inicial já no HTML (bom para buscadores e para abrir sem "pulo"); o app troca pelos textos do banco. -->
+<section class="hero"><div class="wrap"><h1 id="hTitle">A Maior e Melhor Loja de Enxoval de Bebê, Roupa Infantil e Móveis do Tocantins</h1><p id="hText">Conjuntos, vestidos, bermudas e calças para os pequenos. Escolha o tamanho e faça o pedido pelo WhatsApp.</p></div></section>
 
 <div class="wrap">
   <div class="bar"><h2 id="ttl">Todos os produtos</h2><span class="count" id="num"></span></div>
-  <main class="grid" id="grid" aria-live="polite"></main>
+  <main class="grid" id="grid" aria-live="polite">
+    <noscript><div class="empty">Para ver os produtos, ative o JavaScript do navegador ou chame a gente no WhatsApp: (63) 99934-1818.</div></noscript>
+  </main>
 </div>
 
 <footer>
   <div class="wrap">
-    <img class="fimg" alt="João e Alice Kids – loja de enxovais, roupas e acessórios infantis" src="assets/rodape.jpg">
+    <picture><source type="image/webp" srcset="assets/rodape-800.webp 800w, assets/rodape-1600.webp 1600w" sizes="(min-width:1100px) 1068px, 100vw"><img class="fimg" loading="lazy" decoding="async" width="1600" height="488" alt="João e Alice Kids – loja de enxovais, roupas e acessórios infantis" src="assets/rodape.jpg"></picture>
     <div class="fgrid" id="foot"></div>
     <p class="fcopy" id="fcopy"></p>
   </div>
@@ -87,6 +119,7 @@
       <h4>Entrega</h4>
       <div id="ckShip" class="shipres"></div>
     </div>
+    <p class="hint small">Usamos seus dados só para entregar o pedido e falar com você. Veja a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>.</p>
     <p class="formerr" id="ckErr" role="alert" hidden></p>
     <div class="row">
       <button class="btn ghost" id="ckCancel" type="button">Voltar</button>

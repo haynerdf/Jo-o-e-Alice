@@ -68,10 +68,38 @@ Não é preciso mudar o site. Para Frenet ou Correios direto, troque só o bloco
 Os dados pessoais **não** têm leitura pública. Veja em Supabase → Table Editor → `orders` e `customers`.
 Para dar acesso a um painel administrativo futuro: `insert into public.admins (email) values ('seu@email.com');`
 
+## Segurança do pedido
+
+O navegador **não** chama mais `save_customer` nem `create_order` diretamente. Tudo passa pela Edge Function `checkout`
+(`supabase/functions/checkout/index.ts`), que:
+
+- recota o frete no servidor (função `shipping-quote`) e grava **o valor dela**, nunca o que o navegador enviou;
+- recusa formas de entrega que não existem para aquele CEP (resposta 409);
+- limita tentativas por IP (15 cadastros e 6 pedidos a cada 10 minutos; tabela `rate_limits`);
+- usa a chave de serviço, que fica só no servidor. As funções do banco foram revogadas para `anon` (migração `004`).
+
+Se o preço de frete mudar entre a tela e o envio, o aviso "O frete foi atualizado" aparece na confirmação.
+
+## SEO, desempenho e acessibilidade
+
+- Título, descrição, Open Graph, `canonical`, dados estruturados (`ClothingStore` no HTML e `Product` por produto aberto), `manifest`, favicon, `sitemap.xml` e `robots.txt`.
+- Link direto por produto: `.../#/produto/<id>` (abre a janela do produto e ajusta o título da aba).
+- Fotos em WebP (480 e 900 px) com `srcset`; a primeira foto da vitrine tem `fetchpriority="high"`. Para uma foto nova `imagens/<id>.jpg`, gere também `imagens/<id>-480.webp` e `imagens/<id>-900.webp` (sem elas o site usa o JPG).
+- A vitrine abre a partir da cópia salva no navegador e se atualiza em seguida; há "esqueleto" de carregamento para evitar saltos de layout.
+- Contraste das cores de ação ajustado para 4,5:1 ou mais (`--pink-d` e `--blue-d`).
+- Produtos com preço 0 aparecem como "Sob consulta" com botão para o WhatsApp.
+- Se o site ganhar domínio próprio, troque o endereço em `js/config.js` (`SITE_URL`), em `index.html` (canonical, `og:`, JSON-LD), em `sitemap.xml` e `robots.txt`. Observação: o `robots.txt` só é lido pelos buscadores na raiz do domínio; no GitHub Pages de projeto envie o `sitemap.xml` pelo Google Search Console.
+- Os dados da loja no JSON-LD de `index.html` (endereço, horário, telefone) são fixos; atualize-os se mudarem no banco.
+
+## Testes
+
+`cd tests && npm i playwright && npx playwright install chromium && node e2e.js` roda 33 verificações com a rede simulada
+(vitrine, frete, cadastro, pedido, WhatsApp, link direto de produto). Também roda no GitHub Actions a cada envio.
+
 ## Limitações conhecidas (leia antes de divulgar a loja)
 
-- **Valor do frete no pedido vem do navegador.** O servidor recalcula os produtos, mas aceita o frete enviado. Como o pedido é confirmado por você no WhatsApp, confira o frete antes de cobrar. O reforço é mover `create_order` para uma Edge Function que refaça a cotação.
-- **CPF e endereço ficam em texto no banco** (protegidos por RLS). Como a loja trata dados pessoais, vale incluir política de privacidade (LGPD) e, se quiser, criptografar o CPF.
+- **CPF e endereço ficam em texto no banco** (protegidos por RLS e sem leitura pública). O CPF é necessário para nota fiscal; se preferir, dá para criptografá-lo. A política de privacidade está em `privacidade.html` (revise com seu contador ou advogado).
 - **Sem pagamento online.** O pedido segue pelo WhatsApp.
 - **Sem painel de edição de produtos nesta versão.** Edite produtos, preços e fotos no Table Editor do Supabase (as fotos novas vão em `imagens/` e o caminho em `products.img`).
+- **Sem pré-renderização por produto:** os buscadores veem a página inicial completa, mas os produtos são montados por JavaScript. Para ranquear produto a produto seria preciso gerar páginas estáticas.
 - Cadastro já existente (mesmo CPF) em outro aparelho não é alterado; o cliente é orientado a falar com a loja.

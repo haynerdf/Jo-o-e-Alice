@@ -159,7 +159,8 @@ async function onSubmit(e) {
     const msg = buildWhatsAppMessage(order, payload, shipping.state.selected);
     cart.clear();
     dlg.close();
-    onDone({ order, whatsUrl: `https://wa.me/${digits(getWhats())}?text=${encodeURIComponent(msg)}`, existingWithoutToken: res.existing && !res.token });
+    const priceChanged = Math.abs(order.shipping - shipping.state.selected.price) > 0.009;
+    onDone({ order, priceChanged, whatsUrl: `https://wa.me/${digits(getWhats())}?text=${encodeURIComponent(msg)}`, existingWithoutToken: res.existing && !res.token });
   } catch (err) {
     showError(err.message);
   } finally { setBusy(false); }

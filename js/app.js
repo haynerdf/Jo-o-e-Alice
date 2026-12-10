@@ -5,16 +5,20 @@ import { STORAGE_KEYS } from "./config.js";
 import { cart } from "./cart.js";
 import { shipping, mountShippingResult, bindCepForm } from "./shipping.js";
 import { initCheckout, openCheckout, hasSavedCustomer } from "./checkout.js";
+import { pictureHtml, hasImg } from "./media.js";
+import { showProduct, clearProduct, productFromHash } from "./seo.js";
 
 let settings = {};
 let cats = [];
 let products = [];
 let activeCat = null;
 let openMenu = null;
+const pageTitle = () => `${settings.name || "João e Alice Kids"} | Enxoval de bebê, roupa infantil e móveis em Palmas-TO`;
+const consultUrl = (p) => `https://wa.me/${digits(settings.whats)}?text=${encodeURIComponent(`Olá! Quero saber o preço de ${p.name}${p.ref ? ` (ref ${p.ref})` : ""}.`)}`;
+const priceHtml = (p) => `<div class="pr">${p.price > 0 ? `<b>${money(p.price)}</b>` : '<span class="consult">Sob consulta</span>'}${p.oldPrice > p.price ? `<s>${money(p.oldPrice)}</s>` : ""}</div>`;
 const selectedSize = {};
 
 const byId = (id) => cats.find((c) => c.id === id);
-const imgSrc = (p) => (/^(imagens\/|https:\/\/)/.test(p.img || "") ? p.img : "");
 const sizesOf = (p) => String(p.sizes || "").split(",").map((s) => s.trim()).filter(Boolean);
 const sortCats = () => [...cats].sort((a, b) => (a.order || 0) - (b.order || 0));
 const topCats = () => sortCats().filter((c) => !c.parent || !byId(c.parent));
@@ -24,11 +28,11 @@ const inCat = (p) => !activeCat || p.cat === activeCat || byId(p.cat)?.parent ==
 // ---------- Topo, menu e rodapé ----------
 function renderTop() {
   const s = settings;
-  document.title = s.name || "Loja";
+  if (!productFromHash()) document.title = pageTitle();
   $("#notice").hidden = !s.notice;
   $("#notice").textContent = s.notice || "";
-  $("#hTitle").textContent = s.banner_title || "";
-  $("#hText").textContent = s.banner_text || "";
+  if (s.banner_title) $("#hTitle").textContent = s.banner_title;
+  if (s.banner_text) $("#hText").textContent = s.banner_text;
 
   const wd = digits(s.whats);
   const tel = wd.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
@@ -41,7 +45,7 @@ function renderTop() {
     `<section class="fc"><h3><span class="fi" aria-hidden="true">📍</span>Endereço</h3><p>${esc(s.address)}</p><a class="fl" href="${esc(map)}" target="_blank" rel="noopener">Ver localização no mapa</a></section>` +
     `<section class="fc"><h3><span class="fi" aria-hidden="true">🕘</span>Horário de atendimento</h3><p>${esc(s.hours)}</p></section>` +
     (contact ? `<section class="fc"><h3><span class="fi" aria-hidden="true">💬</span>Fale com a gente</h3>${contact}</section>` : "");
-  $("#fcopy").textContent = `© ${new Date().getFullYear()} ${s.name || ""}`;
+  $("#fcopy").innerHTML = `© ${new Date().getFullYear()} ${esc(s.name || "")} · <a href="privacidade.html">Política de privacidade</a>`;
 }
 
 function renderMenu() {
@@ -77,20 +81,19 @@ function renderGrid() {
   $("#ttl").textContent = c ? c.name : "Todos os produtos";
   $("#num").textContent = `${list.length} ${list.length === 1 ? "produto" : "produtos"}`;
   $("#grid").innerHTML = list.length
-    ? list.map((p, i) => {
-      const src = imgSrc(p);
-      return `<article class="p">
+    ? list.map((p, i) => `<article class="p">
         <button class="ph${i % 2 ? " b" : ""}" data-open="${esc(p.id)}" aria-label="Ver ${esc(p.name)}">
-          ${src ? `<img loading="lazy" alt="${esc(p.name)}" src="${esc(src)}">` : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}
+          ${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:980px) 25vw, (min-width:700px) 33vw, 50vw", priority: i === 0, eager: i < 2 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}
           ${p.featured ? '<span class="badge">Destaque</span>' : ""}${p.soldOut ? '<span class="sold">Esgotado</span>' : ""}
         </button>
         <div class="in">
-          <button class="nm linkbtn" data-open="${esc(p.id)}">${esc(p.name)}</button>
+          <h3 class="nm"><button class="linkbtn" data-open="${esc(p.id)}">${esc(p.name)}</button></h3>
           ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
-          <div class="pr"><b>${p.price > 0 ? money(p.price) : "Consulte"}</b>${p.oldPrice > p.price ? `<s>${money(p.oldPrice)}</s>` : ""}</div>
-          <button class="btn" data-open="${esc(p.id)}"${p.soldOut ? " disabled" : ""}>Comprar</button>
-        </div></article>`;
-    }).join("")
+          ${priceHtml(p)}
+          ${p.price > 0 || p.soldOut
+            ? `<button class="btn" data-open="${esc(p.id)}"${p.soldOut ? " disabled" : ""}>Comprar</button>`
+            : `<a class="btn" href="${esc(consultUrl(p))}" target="_blank" rel="noopener">Consultar</a>`}
+        </div></article>`).join("")
     : '<div class="empty">Nenhum produto encontrado. Limpe a busca ou escolha outra categoria.</div>';
 }
 
@@ -101,20 +104,21 @@ function openProduct(id) {
   if (!p) return;
   const sizes = sizesOf(p);
   if (sizes.length === 1) selectedSize[p.id] = sizes[0];
-  const src = imgSrc(p);
   const dlg = $("#prodDlg");
   dlg.innerHTML = `
     <button class="xbtn" id="pdClose" aria-label="Fechar">✕</button>
     <div class="pdgrid">
-      <div class="pdimg">${src ? `<img alt="${esc(p.name)}" src="${esc(src)}">` : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}</div>
+      <div class="pdimg">${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:760px) 430px, 96vw", eager: true, w: 900, h: 1200 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}</div>
       <div class="pdinfo">
         <h3>${esc(p.name)}</h3>
         ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
         ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ""}
-        <div class="pr"><b>${p.price > 0 ? money(p.price) : "Consulte"}</b>${p.oldPrice > p.price ? `<s>${money(p.oldPrice)}</s>` : ""}</div>
+        ${priceHtml(p)}
         ${sizes.length ? `<div class="sizes" role="group" aria-label="Tamanho">${sizes.map((z) => `<button class="sz" data-z="${esc(z)}" aria-pressed="${selectedSize[p.id] === z}">${esc(z)}</button>`).join("")}</div>` : ""}
         <p class="formerr" id="pdErr" role="alert" hidden></p>
-        <button class="btn" id="pdAdd"${p.soldOut || !(p.price > 0) ? " disabled" : ""}>${p.soldOut ? "Esgotado" : p.price > 0 ? "Adicionar ao pedido" : "Peça pelo WhatsApp"}</button>
+        ${p.price > 0 || p.soldOut
+          ? `<button class="btn" id="pdAdd"${p.soldOut ? " disabled" : ""}>${p.soldOut ? "Esgotado" : "Adicionar ao pedido"}</button>`
+          : `<a class="btn" href="${esc(consultUrl(p))}" target="_blank" rel="noopener">Consultar preço no WhatsApp</a>`}
         <section class="shipbox"><h4>Calcular frete</h4>
           <form class="cepform" id="pdCepForm" novalidate><input id="pdCep" inputmode="numeric" placeholder="00000-000" maxlength="9" aria-label="CEP de entrega"><button class="btn alt" type="submit">Calcular</button></form>
           <a class="cephelp" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
@@ -140,7 +144,8 @@ function openProduct(id) {
       openCart();
     }
   };
-  dlg.addEventListener("close", () => { unsubProd?.(); unsubProd = null; }, { once: true });
+  dlg.addEventListener("close", () => { unsubProd?.(); unsubProd = null; clearProduct(pageTitle()); }, { once: true });
+  showProduct(p, settings.name);
   dlg.showModal();
 }
 
@@ -206,15 +211,34 @@ async function init() {
     else if (b.dataset.rm) cart.remove(b.dataset.rm, b.dataset.size);
   });
 
-  renderTop(); renderMenu(); renderGrid(); renderCart();
-  $("#grid").innerHTML = '<div class="empty"><i class="spin" aria-hidden="true"></i> Carregando produtos…</div>';
+  // 1) Mostra a última vitrine salva (abre na hora); 2) busca a versão atual e atualiza só se mudou.
+  const cached = storage.get(STORAGE_KEYS.catalog);
+  const hasCache = Array.isArray(cached?.products) && cached.products.length > 0;
+  if (hasCache) { ({ settings, cats, products } = cached); cart.setCatalog(products); }
+  renderTop(); renderMenu(); renderCart();
+  if (hasCache) renderGrid(); else $("#grid").innerHTML = skeleton();
+  openFromHash();
+
   try {
-    [settings, cats, products] = await Promise.all([getSettings(), getCategories(), getProducts()]);
+    const fresh = await Promise.all([getSettings(), getCategories(), getProducts()]);
+    const changed = !hasCache || JSON.stringify(fresh) !== JSON.stringify([settings, cats, products]);
+    [settings, cats, products] = fresh;
+    storage.set(STORAGE_KEYS.catalog, { settings, cats, products });
     cart.setCatalog(products);
-    renderTop(); renderMenu(); renderGrid(); renderCart();
+    if (changed) { renderTop(); renderMenu(); renderGrid(); }
+    renderCart();
+    if (!$("#prodDlg").open) openFromHash();
   } catch (e) {
-    $("#grid").innerHTML = `<div class="empty">Não foi possível carregar os produtos. ${esc(e.message)} <br><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`;
+    if (!hasCache) $("#grid").innerHTML = `<div class="empty">Não foi possível carregar os produtos. ${esc(e.message)} <br><button class="btn" onclick="location.reload()">Tentar de novo</button></div>`;
   }
+}
+
+const skeleton = () => Array.from({ length: 4 }, () => '<div class="p sk" aria-hidden="true"><div class="ph"></div><div class="in"><i></i><i></i></div></div>').join("");
+
+/** Link direto de produto (#/produto/ID): abre a janela do produto. */
+function openFromHash() {
+  const id = productFromHash();
+  if (id && products.some((p) => p.id === id) && !$("#prodDlg").open) openProduct(id);
 }
 
 function onOrderDone(r) {
@@ -223,6 +247,7 @@ function onOrderDone(r) {
   const dlg = $("#okDlg");
   const title = dlg.querySelector("h3");
   const wa = $("#okWa");
+  const shipNote = r.priceChanged ? ` O frete foi atualizado para ${r.order.shipping === 0 ? "Grátis" : money(r.order.shipping)}.` : "";
   const note = r.existingWithoutToken ? " Este CPF já tinha cadastro, então mantivemos os dados antigos; para alterá-los fale com a gente no WhatsApp." : "";
   if (r.saved) {
     title.textContent = "Dados salvos!";
@@ -230,7 +255,7 @@ function onOrderDone(r) {
     wa.hidden = true;
   } else {
     title.textContent = `Pedido #${r.order.id} criado!`;
-    $("#okText").textContent = `Total: ${money(r.order.total)}. Toque no botão abaixo para enviar o pedido no WhatsApp da loja e combinar o pagamento.${note}`;
+    $("#okText").textContent = `Total: ${money(r.order.total)}. Toque no botão abaixo para enviar o pedido no WhatsApp da loja e combinar o pagamento.${shipNote}${note}`;
     wa.hidden = false;
     wa.href = r.whatsUrl;
   }

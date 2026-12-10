@@ -9,4 +9,8 @@ export const STORAGE_KEYS = {
   cart: "jea.cart.v1",
   customerToken: "jea.customer.v1", // chave de edição do cliente (só existe no navegador dele)
   cep: "jea.cep.v1",
+  catalog: "jea.catalog.v1", // cópia da vitrine para abrir rápido (é atualizada a cada visita)
 };
+
+// Endereço público do site (usado em links compartilhados e dados estruturados).
+export const SITE_URL = "https://haynerdf.github.io/Jo-o-e-Alice/";

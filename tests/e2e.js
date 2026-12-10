@@ -1,0 +1,108 @@
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+const ROOT = path.resolve(__dirname, '..');
+const mime = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.json':'application/json','.webmanifest':'application/manifest+json','.ico':'image/x-icon'};
+const srv = http.createServer((q,s)=>{ let p = decodeURIComponent(q.url.split('?')[0]); if(p==='/')p='/index.html'; const f=path.join(ROOT,p);
+  fs.readFile(f,(e,d)=>{ if(e){s.writeHead(404);s.end();return;} s.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'}); s.end(d);});}).listen(8765);
+
+const SB='https://wyfkfqeyrddxuzdftqsu.supabase.co';
+const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
+const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null}];
+const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
+ {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''}];
+const calls=[]; const errors=[];
+const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0), sub=99.99*qty;
+  if(cep==='00000000') return [422,{error:'CEP não encontrado'}];
+  const local=cep.startsWith('770');
+  const options=[{code:'retirada',name:'Retirar na loja',carrier:'Loja',price:0,days:1,free:true}];
+  const free=sub>=200;
+  if(local) options.push({code:'motoboy',name:'Entrega local (motoboy)',carrier:'Loja',price:free?0:10,days:2,free:free||undefined});
+  else options.push({code:'pac',name:'Correios PAC',carrier:'Correios',price:free?0:42.5,days:9,estimated:true,free:free||undefined},{code:'sedex',name:'Correios SEDEX',carrier:'Correios',price:60.5,days:5,estimated:true});
+  return [200,{address:{cep,logradouro:'Quadra ASR NE 15',bairro:'Plano Diretor Norte',localidade:local?'Palmas':'São Paulo',uf:local?'TO':'SP'},address_unverified:false,subtotal:Math.round(sub*100)/100,free_min:200,missing_for_free:free?0:Math.round((200-sub)*100)/100,source:'estimativa',options}]; };
+
+(async()=>{
+  const b = await chromium.launch(); const ctx = await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:1}); const pg = await ctx.newPage();
+  pg.on('pageerror',e=>errors.push('pageerror: '+e.message)); pg.on('console',m=>{ if(m.type()==='error') errors.push('console: '+m.text()); });
+  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r=>r.fulfill({status:200,contentType:'text/css',body:''}));
+  await ctx.route(SB+'/**', async r=>{ const u=r.request().url(), m=r.request().method(); const body=r.request().postData(); const j=body?JSON.parse(body):null;
+    const ok=(d,s=200)=>r.fulfill({status:s,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(d)});
+    if(m==='OPTIONS') return r.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
+    if(u.includes('/rest/v1/settings')) return ok(settings); if(u.includes('/rest/v1/categories')) return ok(cats); if(u.includes('/rest/v1/products')) return ok(prods);
+    if(u.includes('/functions/v1/shipping-quote')){ calls.push(['quote',j.cep,JSON.stringify(j.items)]); const [s,d]=quote(j); return ok(d,s); }
+    if(u.includes('/functions/v1/checkout')){
+      if(j.action==='save'){ calls.push(['save_customer',JSON.stringify(j)]); return ok({id:'11111111-1111-1111-1111-111111111111',token:'22222222-2222-2222-2222-222222222222',existing:false}); }
+      calls.push(['create_order',JSON.stringify(j)]);
+      // o servidor ignora o preço do navegador e usa o da cotação
+      const [,q]=quote({cep:j.shipping.cep,items:j.items}); const opt=q.options.find(o=>o.code===j.shipping.code);
+      const sub=j.items.reduce((x,i)=>x+99.99*i.qty,0); const price=globalThis.FORCE_PRICE ?? opt.price;
+      return ok({id:1001,subtotal:sub,shipping:price,total:sub+price,items:j.items.map(i=>({id:i.id,name:'VESTIDO BLOGUEIRA',ref:'1',size:i.size,qty:i.qty,price:99.99}))}); }
+    return ok({}); });
+  await ctx.route('https://viacep.com.br/**', r=>{ const cep=r.request().url().match(/ws\/(\d+)/)[1]; r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(cep==='00000000'?{erro:true}:{logradouro:'Quadra ASR NE 15 Alameda 30',bairro:'Plano Diretor Norte',localidade:'Palmas',uf:'TO'})}); });
+  const R=[]; const t=(n,ok,d='')=>{R.push((ok?'PASS ':'FAIL ')+n+(d?' — '+d:''));};
+
+  await pg.goto('http://localhost:8765/'); await pg.waitForSelector('.p');
+  t('vitrine carrega 2 produtos', (await pg.locator('.p').count())===2);
+  t('título e rodapé vindos do banco', (await pg.textContent('#hTitle')).includes('Maior e Melhor') && (await pg.textContent('#foot')).includes('(63) 99934-1818'));
+  await pg.screenshot({path:'/tmp/jea-shot-s1_vitrine.png'});
+  t('foto em WebP responsivo (<picture>)', (await pg.locator('.p picture source[type="image/webp"]').count())>=1 && (await pg.getAttribute('.p img','fetchpriority'))==='high');
+  t('nome do produto é título h3', (await pg.locator('.p h3.nm').count())===2);
+  const consult=pg.locator('.p a.btn'); t('preço 0 vira "Sob consulta" com link p/ WhatsApp', (await consult.count())===1 && (await consult.getAttribute('href')).startsWith('https://wa.me/5563999341818?text=') && (await pg.textContent('.consult'))==='Sob consulta');
+  t('vitrine salva em cache local', !!(await pg.evaluate(()=>localStorage.getItem('jea.catalog.v1'))));
+  const dl=await ctx.newPage(); await dl.goto('http://localhost:8765/#/produto/p1'); await dl.waitForSelector('#prodDlg[open]');
+  t('link direto abre o produto, com título e dados estruturados', (await dl.title()).startsWith('VESTIDO BLOGUEIRA') && (await dl.locator('#ld-product').count())===1 && JSON.parse(await dl.textContent('#ld-product')).offers.price==='99.99');
+  await dl.click('#pdClose'); await dl.waitForFunction(()=>!document.querySelector('#prodDlg').open && !location.hash); t('ao fechar, volta título e URL', !(await dl.title()).startsWith('VESTIDO') && !dl.url().includes('#/produto'));
+  await dl.close();
+
+  // Produto + frete (página do produto)
+  await pg.click('.p [data-open="p1"].btn'); await pg.waitForSelector('#pdCep');
+  await pg.fill('#pdCep','7700620'); t('máscara CEP parcial', (await pg.inputValue('#pdCep'))==='77006-20');
+  await pg.fill('#pdCep','77006200'); await pg.waitForSelector('#pdShip .opts');
+  t('máscara CEP completa', (await pg.inputValue('#pdCep'))==='77006-200');
+  const opts=await pg.locator('#pdShip .otxt b').allTextContents(); t('frete local: retirada + motoboy', opts.join('|')==='Retirar na loja|Entrega local (motoboy)', opts.join('|'));
+  t('preço do motoboy R$ 10,00', (await pg.textContent('#pdShip .opts')).includes('R$') && (await pg.textContent('#pdShip .opts')).includes('10,00'));
+  await pg.fill('#pdCep','00000000'); await pg.waitForSelector('#pdShip .formerr'); t('CEP inexistente mostra erro', (await pg.textContent('#pdShip .formerr')).includes('CEP não encontrado'));
+  await pg.fill('#pdCep','12345'); await pg.press('#pdCep','Enter'); await pg.waitForSelector('#pdShip .formerr'); t('CEP incompleto mostra erro', (await pg.textContent('#pdShip .formerr')).includes('CEP inválido'));
+  await pg.click('#pdAdd'); t('exige tamanho', await pg.isVisible('#pdErr'));
+  await pg.click('.sz[data-z="4"]'); await pg.screenshot({path:'/tmp/jea-shot-s2_produto.png'});
+  await pg.click('#pdAdd'); await pg.waitForSelector('#cartDlg[open]');
+
+  // Carrinho + frete grátis por valor mínimo
+  t('carrinho com 1 item', (await pg.textContent('#cartLines')).includes('tam. 4'));
+  await pg.fill('#cartCep','01310100'); await pg.waitForSelector('#cartShip .opts');
+  t('fora da cidade: PAC e SEDEX com aviso de estimativa', (await pg.textContent('#cartShip')).includes('Correios PAC') && (await pg.textContent('#cartShip')).includes('estimados'));
+  t('mostra quanto falta p/ frete grátis', (await pg.textContent('#cartShip')).includes('para frete grátis'));
+  await pg.click('[data-q="1"]'); await pg.click('[data-q="1"]');
+  await pg.waitForFunction(()=>document.querySelector('#cartShip').textContent.includes('Grátis'));
+  t('subtotal >= R$ 200 → PAC grátis', (await pg.textContent('#cartShip')).includes('Grátis'));
+  await pg.screenshot({path:'/tmp/jea-shot-s3_carrinho.png'});
+  await pg.fill('#cartCep','77006200'); await pg.waitForSelector('#cartShip .opt:has-text("motoboy")');
+  await pg.click('#cartShip .opt:has-text("motoboy")');
+  t('total = produtos + frete (grátis)', (await pg.textContent('#sumTotal')).replace(/\s/g,' ').includes('299,97') && (await pg.textContent('#sumShip'))==='Grátis', await pg.textContent('#sumTotal'));
+
+  // Checkout
+  await pg.click('#goCheckout'); await pg.waitForSelector('#ckDlg[open]');
+  t('CEP vem preenchido do carrinho', (await pg.inputValue('#ckForm [name=cep]'))==='77006-200');
+  await pg.waitForFunction(()=>document.querySelector('#ckForm [name=endereco]').value!=='' );
+  t('ViaCEP preencheu endereço/bairro/cidade/UF', (await pg.inputValue('[name=endereco]')).includes('Quadra ASR') && (await pg.inputValue('[name=bairro]'))==='Plano Diretor Norte' && (await pg.inputValue('[name=cidade]'))==='Palmas' && (await pg.inputValue('[name=uf]'))==='TO');
+  await pg.fill('[name=cpf]','12345678900'); t('máscara CPF', (await pg.inputValue('[name=cpf]'))==='123.456.789-00');
+  await pg.fill('[name=whatsapp]','63999341818'); t('máscara telefone', (await pg.inputValue('[name=whatsapp]'))==='(63) 99934-1818');
+  await pg.fill('[name=nome]','Maria Souza'); await pg.fill('[name=email]','maria@exemplo.com'); await pg.fill('[name=numero]','12');
+  await pg.click('#ckSubmit'); t('CPF inválido bloqueia envio', (await pg.textContent('#ckErr')).includes('CPF inválido') && calls.filter(c=>c[0]==='save_customer').length===0);
+  await pg.fill('[name=cpf]','529.982.247-25'); // CPF válido de teste
+  await pg.screenshot({path:'/tmp/jea-shot-s4_checkout.png',fullPage:false});
+  globalThis.FORCE_PRICE=5; // servidor responde com frete diferente do exibido
+  await pg.click('#ckSubmit'); await pg.waitForSelector('#okDlg[open]');
+  const sc=calls.find(c=>c[0]==='save_customer'), co=calls.find(c=>c[0]==='create_order');
+  t('cadastro enviado', !!sc && JSON.parse(sc[1]).payload.nome==='Maria Souza');
+  t('pedido enviado com itens/tamanho/frete', !!co && JSON.parse(co[1]).items[0].qty===3 && JSON.parse(co[1]).items[0].size==='4' && JSON.parse(co[1]).shipping.code==='motoboy');
+  const wa=await pg.getAttribute('#okWa','href'); const msg=decodeURIComponent(wa.split('text=')[1]);
+  t('WhatsApp abre no número da loja', wa.startsWith('https://wa.me/5563999341818?text='));
+  t('mensagem tem pedido, total, entrega e sem CPF', msg.includes('Pedido #1001') && msg.includes('Total: R$') && msg.includes('Entrega:') && !msg.includes('529'), msg.split('\n').slice(0,3).join(' / '));
+  t('avisa quando o servidor corrige o frete', (await pg.textContent('#okText')).includes('frete foi atualizado'));
+  await pg.screenshot({path:'/tmp/jea-shot-s5_ok.png'});
+  await pg.click('#okClose'); t('carrinho esvaziou', (await pg.textContent('#cnt'))==='0');
+  t('botão "Meus dados" aparece', await pg.isVisible('#meBtn'));
+  t('token do cliente guardado no navegador', (await pg.evaluate(()=>localStorage.getItem('jea.customer.v1')))==='"22222222-2222-2222-2222-222222222222"');
+  console.log(R.join('\n')); console.log('\nERROS DE CONSOLE:', errors.length?errors.join('\n'):'nenhum');
+  await b.close(); srv.close();
+})().catch(e=>{console.error('FALHA NO SCRIPT',e); process.exit(1);});

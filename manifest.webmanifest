@@ -1,0 +1,15 @@
+{
+  "name": "João e Alice Kids",
+  "short_name": "João e Alice",
+  "description": "Enxoval de bebê, roupa infantil e móveis em Palmas-TO",
+  "lang": "pt-BR",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#c2257f",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

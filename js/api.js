@@ -40,20 +40,20 @@ export const getProducts = () =>
     "/rest/v1/products?active=eq.true&select=id,name,ref,price,oldPrice:old_price,cat,sizes,emoji,desc,featured,soldOut:sold_out,img&order=featured.desc,name.asc",
   );
 
-// ---------- Cliente ----------
+// ---------- Cliente e pedido ----------
+// Cadastro e pedido passam pela Edge Function "checkout": ela recalcula o frete no servidor
+// e limita tentativas por IP. O navegador não chama mais as funções do banco diretamente.
+const checkout = (body) => request("/functions/v1/checkout", { method: "POST", body });
+
 /** Cria ou atualiza o cliente. Devolve { id, token, existing }. */
-export const saveCustomer = (payload, token = null) =>
-  request("/rest/v1/rpc/save_customer", { method: "POST", body: { p: payload, p_token: token } });
+export const saveCustomer = (payload, token = null) => checkout({ action: "save", payload, token });
 
 export const getCustomer = (token) =>
   request("/rest/v1/rpc/get_customer", { method: "POST", body: { p_token: token } });
 
-// ---------- Pedido ----------
+/** O preço do frete enviado serve só para identificar a opção; o valor final vem do servidor. */
 export const createOrder = ({ customerId, snapshot, items, shipping }) =>
-  request("/rest/v1/rpc/create_order", {
-    method: "POST",
-    body: { p_customer: customerId, p_snapshot: snapshot, p_items: items, p_shipping: shipping },
-  });
+  checkout({ action: "order", customerId, snapshot, items, shipping });
 
 // ---------- Frete ----------
 /** items: [{ id, qty }] — preço, peso e dimensões são lidos no servidor. */

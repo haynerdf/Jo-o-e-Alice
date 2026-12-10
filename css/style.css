@@ -1,5 +1,6 @@
-:root{--pink:#f65fb0;--pink-d:#e2429a;--blue:#27b4ee;--blue-d:#0b86bd;--bg:#ffffff;--card:#fff;--text:#262536;--muted:#686880;--line:#efedf5;--pink-s:#fff1f8;--blue-s:#ecf8fe;box-sizing:border-box;color-scheme:light}
+:root{--pink:#f65fb0;--pink-d:#c2257f;--blue:#27b4ee;--blue-d:#0872a3;--bg:#ffffff;--card:#fff;--text:#262536;--muted:#686880;--line:#efedf5;--pink-s:#fff1f8;--blue-s:#ecf8fe;box-sizing:border-box;color-scheme:light}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--text);font-family:Poppins,system-ui,sans-serif;font-weight:500;line-height:1.4;padding-top:env(safe-area-inset-top,0px)}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -141,3 +142,24 @@ label.f [aria-invalid="true"]{border-color:#b4233f}
 .cepwrap{position:relative;display:block}.cepwrap .spin{position:absolute;right:12px;top:14px}
 dialog .row{margin-top:14px}
 #okDlg p{margin:0 0 14px}
+
+/* ===== Acessibilidade, imagens e carregamento ===== */
+.skip{position:absolute;left:-999px;top:8px;background:#fff;color:var(--text);padding:10px 16px;border-radius:99px;z-index:100;font-weight:600}
+.skip:focus{left:8px}
+.hd>picture{display:flex;flex:none}
+footer picture,.ph picture,.pdimg picture{display:contents}
+footer .fimg{aspect-ratio:1600/488}
+a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}
+h3.nm{margin:0}
+.nm.linkbtn,h3.nm .linkbtn{font:inherit;font-weight:600;font-size:15px;line-height:1.25;text-align:left}
+.pr .consult{font-size:16px;font-weight:600;color:var(--muted)}
+@keyframes shimmer{0%{background-position:-200px 0}100%{background-position:200px 0}}
+.sk .ph,.sk i{background:linear-gradient(90deg,var(--pink-s) 0,#fff 50%,var(--pink-s) 100%) 0 0/400px 100%;animation:shimmer 1.2s linear infinite}
+.sk i{display:block;height:14px;border-radius:8px}.sk i+i{width:60%}
+@media (prefers-reduced-motion:reduce){.sk .ph,.sk i{animation:none}}
+/* ===== Página de texto (privacidade) ===== */
+.doc{max-width:760px;padding-top:24px;padding-bottom:48px;line-height:1.6}
+.doc h1{font-size:clamp(26px,5vw,34px);font-weight:600;color:var(--pink-d);margin:0 0 4px}
+.doc h2{font-size:20px;margin:26px 0 6px}
+.doc ul{padding-left:20px}.doc li{margin:4px 0}
+.doc a{color:var(--blue-d);font-weight:600}
