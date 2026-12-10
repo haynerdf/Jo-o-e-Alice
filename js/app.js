@@ -16,7 +16,18 @@ let products = [];
 let activeCat = null;
 let openMenu = null;
 const pageTitle = () => `${settings.name || "João e Alice Kids"} | Enxoval de bebê, roupa infantil e móveis em Palmas-TO`;
-const consultUrl = (p) => `https://wa.me/${digits(settings.whats)}?text=${encodeURIComponent(`Olá! Quero saber o preço de ${p.name}${p.ref ? ` (ref ${p.ref})` : ""}.`)}`;
+const consultUrl = (p, v = getSellers(settings)[0]) => `https://wa.me/${v?.whats ?? ""}?text=${encodeURIComponent(`Olá! Quero saber o preço de ${p.name}${p.ref ? ` (ref ${p.ref})` : ""}.`)}`;
+// Com 2 vendedores o botão abre a escolha de quem vai passar o preço; com 1 vai direto ao WhatsApp.
+const consultBtn = (p, label) => getSellers(settings).length > 1
+  ? `<button class="btn" type="button" data-consult="${esc(p.id)}">${label}</button>`
+  : `<a class="btn" href="${esc(consultUrl(p))}" target="_blank" rel="noopener">${label}</a>`;
+function openConsult(id) {
+  const p = products.find((x) => x.id === id); if (!p) return;
+  const dlg = $("#consultDlg");
+  $("#consultName").textContent = p.name;
+  $("#consultList").innerHTML = getSellers(settings).map((v) => `<a class="seller" href="${esc(consultUrl(p, v))}" target="_blank" rel="noopener">${avatar(v, 52)}<span class="who"><b>${esc(v.name)}</b><small>${esc(fmtTel(v.whats))}</small></span><span class="go">${waIcon()}</span></a>`).join("");
+  dlg.showModal();
+}
 const priceHtml = (p) => `<div class="pr">${p.price > 0 ? `<b>${money(p.price)}</b>` : '<span class="consult">Sob consulta</span>'}${p.oldPrice > p.price ? `<s>${money(p.oldPrice)}</s>` : ""}</div>`;
 const selectedSize = {};
 
@@ -93,7 +104,7 @@ function renderGrid() {
           ${priceHtml(p)}
           ${p.price > 0 || p.soldOut
             ? `<button class="btn" data-open="${esc(p.id)}"${p.soldOut ? " disabled" : ""}>Comprar</button>`
-            : `<a class="btn" href="${esc(consultUrl(p))}" target="_blank" rel="noopener">Consultar</a>`}
+            : `${consultBtn(p, "Consultar")}`}
         </div></article>`).join("")
     : '<div class="empty">Nenhum produto encontrado. Limpe a busca ou escolha outra categoria.</div>';
 }
@@ -119,7 +130,7 @@ function openProduct(id) {
         <p class="formerr" id="pdErr" role="alert" hidden></p>
         ${p.price > 0 || p.soldOut
           ? `<button class="btn" id="pdAdd"${p.soldOut ? " disabled" : ""}>${p.soldOut ? "Esgotado" : "Adicionar ao pedido"}</button>`
-          : `<a class="btn" href="${esc(consultUrl(p))}" target="_blank" rel="noopener">Consultar preço no WhatsApp</a>`}
+          : consultBtn(p, "Consultar preço no WhatsApp")}
         <section class="shipbox"><h4>Calcular frete</h4>
           <form class="cepform" id="pdCepForm" novalidate><input id="pdCep" inputmode="numeric" placeholder="00000-000" maxlength="9" aria-label="CEP de entrega"><button class="btn alt" type="submit">Calcular</button></form>
           <a class="cephelp" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
@@ -187,6 +198,8 @@ async function init() {
   shipping.subscribe(renderTotals);
   mountShippingResult($("#cartShip"));
   bindCepForm($("#cartCepForm"), $("#cartCep"), () => cart.quoteItems());
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-consult]"); if (b) openConsult(b.dataset.consult); });
+  $("#consultList").addEventListener("click", () => setTimeout(() => $("#consultDlg").close(), 50));
   $("#cartBtnIc").innerHTML = cartIcon();
   $("#cartTitleIc").innerHTML = cartIcon("big");
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));

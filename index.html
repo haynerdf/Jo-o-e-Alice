@@ -137,6 +137,14 @@
   </form>
 </dialog>
 
+<!-- Sob consulta: escolher quem passa o preço -->
+<dialog id="consultDlg" aria-label="Consultar preço">
+  <button class="xbtn xs" type="button" data-close aria-label="Fechar e voltar à loja">✕</button>
+  <h3>Com quem você quer falar?</h3>
+  <p class="hint">Escolha o vendedor que vai te passar o preço de <b id="consultName"></b>.</p>
+  <div id="consultList" class="sellerlist"></div>
+</dialog>
+
 <!-- Pedido enviado -->
 <dialog id="okDlg" aria-label="Pedido criado">
   <button class="xbtn xs" type="button" data-close aria-label="Fechar e voltar à loja">✕</button>

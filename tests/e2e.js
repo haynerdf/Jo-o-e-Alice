@@ -47,12 +47,19 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await pg.screenshot({path:'/tmp/jea-shot-s1_vitrine.png'});
   t('foto em WebP responsivo (<picture>)', (await pg.locator('.p picture source[type="image/webp"]').count())>=1 && (await pg.getAttribute('.p img','fetchpriority'))==='high');
   t('nome do produto é título h3', (await pg.locator('.p h3.nm').count())===2);
-  const consult=pg.locator('.p a.btn'); t('preço 0 vira "Sob consulta" com link p/ WhatsApp', (await consult.count())===1 && (await consult.getAttribute('href')).startsWith('https://wa.me/5563999341818?text=') && (await pg.textContent('.consult'))==='Sob consulta');
+  const consult=pg.locator('.p [data-consult]'); t('preço 0 vira "Sob consulta" com botão que escolhe vendedor', (await consult.count())===1 && (await pg.textContent('.consult'))==='Sob consulta');
   t('vitrine salva em cache local', !!(await pg.evaluate(()=>localStorage.getItem('jea.catalog.v1'))));
   const dl=await ctx.newPage(); await dl.goto('http://localhost:8765/#/produto/p1'); await dl.waitForSelector('#prodDlg[open]');
   t('link direto abre o produto, com título e dados estruturados', (await dl.title()).startsWith('VESTIDO BLOGUEIRA') && (await dl.locator('#ld-product').count())===1 && JSON.parse(await dl.textContent('#ld-product')).offers.price==='99.99');
   await dl.click('#pdClose'); await dl.waitForFunction(()=>!document.querySelector('#prodDlg').open && !location.hash); t('ao fechar, volta título e URL', !(await dl.title()).startsWith('VESTIDO') && !dl.url().includes('#/produto'));
   await dl.close();
+
+
+  // Sob consulta: escolher o vendedor
+  await pg.click('.p [data-consult]'); await pg.waitForSelector('#consultDlg[open]');
+  const cl=await pg.locator('#consultList a.seller').evaluateAll(a=>a.map(x=>x.href));
+  t('sob consulta: lista os 2 vendedores com link do WhatsApp de cada um', cl.length===2 && cl[0].startsWith('https://wa.me/5563999341818?text=') && cl[1].startsWith('https://wa.me/5563988887777?text=') && decodeURIComponent(cl[1]).includes('Quero saber o preço'));
+  await pg.screenshot({path:'/tmp/jea-shot-s9_consulta.png'}); await pg.click('#consultDlg [data-close]'); await pg.waitForFunction(()=>!document.querySelector('#consultDlg').open);
 
   // Produto + frete (página do produto)
   await pg.click('.p [data-open="p1"].btn'); await pg.waitForSelector('#pdCep');
