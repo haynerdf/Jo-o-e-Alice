@@ -1,0 +1,182 @@
+// Checkout rápido: cadastro/edição do cliente + criação do pedido.
+import { $, digits, bindMask, maskCPF, maskPhone, maskCEP, validCPF, validEmail, validPhone, validCEP, UFS, storage, money, esc } from "./utils.js";
+import { saveCustomer, getCustomer, lookupCep, createOrder } from "./api.js";
+import { STORAGE_KEYS } from "./config.js";
+import { cart } from "./cart.js";
+import { shipping, mountShippingResult, daysText } from "./shipping.js";
+
+const dlg = $("#ckDlg");
+const form = $("#ckForm");
+const f = (name) => form.elements[name];
+const errBox = $("#ckErr");
+const submitBtn = $("#ckSubmit");
+
+let editOnly = false;
+let token = storage.get(STORAGE_KEYS.customerToken);
+let lookupCtrl = null;
+let onDone = () => {};
+let getWhats = () => "";
+
+export const hasSavedCustomer = () => !!token;
+
+export function initCheckout({ onOrderDone, whats }) {
+  onDone = onOrderDone;
+  getWhats = whats;
+  $("#ckForm [name=uf]").innerHTML = '<option value="">UF</option>' + UFS.map((u) => `<option>${u}</option>`).join("");
+  bindMask(f("cpf"), maskCPF);
+  bindMask(f("whatsapp"), maskPhone);
+  bindMask(f("cep"), maskCEP);
+  mountShippingResult($("#ckShip"));
+
+  f("cep").addEventListener("input", onCepInput);
+  f("cpf").addEventListener("blur", () => { if (f("cpf").value && !f("cpf").readOnly) check(f("cpf"), validCPF(f("cpf").value), "CPF inválido"); });
+  f("email").addEventListener("blur", () => { if (f("email").value) check(f("email"), validEmail(f("email").value), "E-mail inválido"); });
+  f("whatsapp").addEventListener("blur", () => { if (f("whatsapp").value) check(f("whatsapp"), validPhone(f("whatsapp").value), "Telefone inválido"); });
+  form.addEventListener("input", (e) => { e.target.removeAttribute("aria-invalid"); hideError(); });
+  form.addEventListener("submit", onSubmit);
+  $("#ckCancel").onclick = () => dlg.close();
+}
+
+/** Abre o formulário. editOnly=true → só editar dados (sem pedido). */
+export async function openCheckout({ editMode = false } = {}) {
+  editOnly = editMode;
+  hideError();
+  $("#ckTitle").textContent = editMode ? "Meus dados" : "Finalizar pedido";
+  $("#ckHint").textContent = editMode
+    ? "Atualize o que precisar e salve."
+    : "Preencha uma vez; nas próximas compras seus dados já aparecem aqui.";
+  submitBtn.textContent = editMode ? "Salvar meus dados" : "Enviar pedido pelo WhatsApp";
+  $("#ckShipWrap").hidden = editMode;
+  f("cpf").readOnly = false;
+  dlg.showModal();
+
+  if (token) {
+    setBusy(true, "Carregando seus dados…");
+    try {
+      const c = await getCustomer(token);
+      if (c) {
+        for (const k of ["nome", "email", "numero", "complemento", "bairro", "cidade", "uf", "endereco"]) f(k).value = c[k] ?? "";
+        f("cpf").value = maskCPF(c.cpf);
+        f("cpf").readOnly = true; // CPF identifica o cadastro; não muda na edição
+        f("whatsapp").value = maskPhone(c.whatsapp);
+        f("cep").value = maskCEP(c.cep);
+      } else { token = null; storage.remove(STORAGE_KEYS.customerToken); }
+    } catch { /* segue com o formulário em branco */ }
+    setBusy(false);
+  }
+  if (!f("cep").value) f("cep").value = maskCEP(shipping.state.cep || storage.get(STORAGE_KEYS.cep, ""));
+  const cepNow = digits(f("cep").value);
+  if (cepNow.length === 8) {
+    if (!f("endereco").value) onCepInput(); // CEP já conhecido: busca o endereço e calcula o frete
+    else if (!editMode && shipping.state.cep !== cepNow) shipping.calculate(cepNow, cart.quoteItems());
+  }
+  (f("nome").value ? f("numero") : f("nome")).focus();
+}
+
+// ---------- CEP: preenche o endereço sozinho ----------
+async function onCepInput() {
+  const cep = digits(f("cep").value);
+  if (cep.length < 8) return;
+  storage.set(STORAGE_KEYS.cep, cep);
+  if (!editOnly && cart.count()) shipping.calculate(cep, cart.quoteItems());
+
+  lookupCtrl?.abort();
+  lookupCtrl = new AbortController();
+  const spin = $("#ckSpin");
+  spin.hidden = false;
+  try {
+    const a = await lookupCep(cep, lookupCtrl.signal);
+    if (a === null) { check(f("cep"), false, "CEP não encontrado. Confira os números."); return; }
+    f("endereco").value = a.logradouro || f("endereco").value;
+    f("bairro").value = a.bairro || f("bairro").value;
+    f("cidade").value = a.cidade || f("cidade").value;
+    f("uf").value = a.uf || f("uf").value;
+    (a.logradouro ? f("numero") : f("endereco")).focus();
+  } catch (e) {
+    if (e.name !== "AbortError") showError(e.message);
+  } finally { spin.hidden = true; }
+}
+
+// ---------- Validação ----------
+function check(input, ok, msg) {
+  if (ok) { input.removeAttribute("aria-invalid"); hideError(); return true; }
+  input.setAttribute("aria-invalid", "true");
+  showError(msg);
+  return false;
+}
+const showError = (m) => { errBox.textContent = m; errBox.hidden = false; };
+const hideError = () => { errBox.hidden = true; };
+
+function validate() {
+  const rules = [
+    ["nome", (v) => v.trim().split(/\s+/).length >= 2 && v.trim().length >= 5, "Informe o nome completo"],
+    ["cpf", validCPF, "CPF inválido"],
+    ["whatsapp", validPhone, "WhatsApp/telefone inválido. Use DDD + número."],
+    ["email", validEmail, "E-mail inválido"],
+    ["cep", validCEP, "CEP inválido"],
+    ["endereco", (v) => v.trim(), "Informe o endereço"],
+    ["numero", (v) => v.trim(), "Informe o número (ou S/N)"],
+    ["bairro", (v) => v.trim(), "Informe o bairro"],
+    ["cidade", (v) => v.trim(), "Informe a cidade"],
+    ["uf", (v) => v, "Escolha o estado"],
+  ];
+  for (const [name, test, msg] of rules) if (!check(f(name), !!test(f(name).value), msg)) { f(name).focus(); return false; }
+  if (!editOnly) {
+    const s = shipping.state;
+    if (s.loading) { showError("Aguarde o cálculo do frete."); return false; }
+    if (!s.selected || s.cep !== digits(f("cep").value)) { showError("Escolha uma forma de entrega para este CEP."); return false; }
+  }
+  return true;
+}
+
+const setBusy = (busy, label) => {
+  submitBtn.disabled = busy;
+  if (label) submitBtn.textContent = label;
+  else if (!busy) submitBtn.textContent = editOnly ? "Salvar meus dados" : "Enviar pedido pelo WhatsApp";
+};
+
+// ---------- Envio ----------
+async function onSubmit(e) {
+  e.preventDefault();
+  if (!validate()) return;
+  const payload = Object.fromEntries(new FormData(form));
+  setBusy(true, editOnly ? "Salvando…" : "Enviando pedido…");
+  try {
+    const res = await saveCustomer(payload, token);
+    if (res.token) { token = res.token; storage.set(STORAGE_KEYS.customerToken, token); }
+
+    if (editOnly) {
+      dlg.close();
+      onDone({ saved: true, existingWithoutToken: res.existing && !res.token });
+      return;
+    }
+    const order = await createOrder({
+      customerId: res.id,
+      snapshot: { ...payload, cpf: digits(payload.cpf), whatsapp: digits(payload.whatsapp), cep: digits(payload.cep) },
+      items: cart.lines().map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
+      shipping: (({ code, name, price, days }) => ({ code, name, price, days, cep: digits(payload.cep) }))(shipping.state.selected),
+    });
+    const msg = buildWhatsAppMessage(order, payload, shipping.state.selected);
+    cart.clear();
+    dlg.close();
+    onDone({ order, whatsUrl: `https://wa.me/${digits(getWhats())}?text=${encodeURIComponent(msg)}`, existingWithoutToken: res.existing && !res.token });
+  } catch (err) {
+    showError(err.message);
+  } finally { setBusy(false); }
+}
+
+function buildWhatsAppMessage(order, c, ship) {
+  const lines = order.items.map((i) => `• ${i.name} (ref ${i.ref || "-"})${i.size ? `, tam. ${i.size}` : ""} – ${i.qty}x ${money(i.price)}`);
+  const entrega = ship.code === "retirada"
+    ? "Retirada na loja"
+    : `${c.endereco}, ${c.numero}${c.complemento ? ` (${c.complemento})` : ""} – ${c.bairro}, ${c.cidade}/${c.uf} – CEP ${maskCEP(c.cep)}`;
+  return [
+    `*Pedido #${order.id} – João e Alice Kids*`, "",
+    ...lines, "",
+    `Produtos: ${money(order.subtotal)}`,
+    `Frete (${ship.name} – ${daysText(ship).toLowerCase()}): ${order.shipping === 0 ? "Grátis" : money(order.shipping)}`,
+    `*Total: ${money(order.total)}*`, "",
+    `Cliente: ${c.nome} – ${c.whatsapp}`,
+    `Entrega: ${entrega}`,
+  ].join("\n");
+}

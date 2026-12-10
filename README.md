@@ -1,1 +1,77 @@
-# Jo-o-e-Alice
+# João e Alice Kids — loja virtual
+
+Site estático (HTML + JavaScript puro, sem build) com back-end no Supabase.
+Inclui **cadastro de clientes (checkout rápido)**, **cálculo de frete** e **pedido pelo WhatsApp**.
+
+```
+index.html                       página única (vitrine, produto, carrinho, checkout)
+css/style.css                    estilos (mobile-first)
+js/config.js                     URL e chave pública do Supabase
+js/utils.js                      máscaras, validação de CPF/CEP/e-mail/telefone, formatação
+js/api.js                        acesso ao back-end, ViaCEP e BrasilAPI (reserva)
+js/cart.js                       carrinho (guardado no navegador)
+js/shipping.js                   estado e interface do frete (carrinho, produto e checkout)
+js/checkout.js                   cadastro/edição do cliente + criação do pedido
+js/app.js                        vitrine, menu, página do produto, carrinho
+imagens/                         fotos dos produtos (nome = id do produto)
+assets/                          logo e imagem do rodapé
+supabase/migrations/             001 base · 002 clientes/pedidos/frete · 003 dados iniciais
+supabase/functions/shipping-quote/   Edge Function do cálculo de frete
+```
+
+## Como rodar
+
+Os módulos JavaScript não abrem com duplo clique (`file://`). Use um servidor local:
+
+```bash
+npx serve .        # ou: python3 -m http.server 8000
+```
+
+Em produção: GitHub Pages (Settings → Pages → branch `main`, pasta `/ (root)`).
+
+## Fluxo
+
+1. **Cadastro rápido** — nome completo, CPF (com validação dos dígitos), e-mail, WhatsApp (máscara), CEP (preenche endereço, bairro, cidade e UF pelo ViaCEP), número, complemento. Tudo é validado de novo no banco (`save_customer`).
+2. **Edição rápida** — o navegador guarda uma chave de edição; o botão **Meus dados** reabre o formulário preenchido. O CPF não muda na edição.
+3. **Frete** — campo de CEP no produto, no carrinho e no checkout. A Edge Function `shipping-quote` lê preço, peso e dimensões **do banco** (não do navegador) e devolve:
+   - **Retirar na loja** — R$ 0,00.
+   - **Entrega local** (cidade da loja): motoboy; carro para itens pesados/grandes.
+   - **Correios PAC / SEDEX** e **transportadora** (itens grandes ou pesados).
+   - **Frete grátis** automático quando o subtotal atinge `free_min`, ou para faixas de CEP locais (`local_free_ceps`). Os tipos que ganham frete grátis ficam em `free_applies`.
+4. **Pedido** — grava o pedido (preços recalculados no servidor) e abre o WhatsApp da loja com o resumo.
+
+## Configuração (tabela `shipping_config`)
+
+| Campo | Para que serve |
+|---|---|
+| `origin_cep` | CEP de origem da loja |
+| `free_min` | Subtotal mínimo para frete grátis (padrão R$ 200) |
+| `local_city` / `local_uf` | Cidade com entrega local |
+| `motoboy_price` / `car_price` | Preço da entrega local |
+| `local_free_ceps` | Faixas de CEP com frete grátis, ex.: `[["77006000","77006999"]]` |
+| `free_applies` | Modalidades que podem ficar grátis |
+| `handling_days` | Dias para separar e embalar (somados ao prazo) |
+
+Peso e dimensões de cada produto: colunas `weight_kg`, `height_cm`, `width_cm`, `length_cm` em `products`.
+
+## Ligar o Melhor Envio (cotação real dos Correios e transportadoras)
+
+Sem o token, os valores dos Correios são uma **estimativa** (aparece o aviso na tela). Para usar a cotação real:
+
+1. Crie o token em melhorenvio.com.br → Configurações → Tokens (permissão `shipping-calculate`).
+2. No Supabase: Edge Functions → Secrets → `MELHOR_ENVIO_TOKEN`. (Opcional: `MELHOR_ENVIO_ENV=sandbox` para testar.)
+
+Não é preciso mudar o site. Para Frenet ou Correios direto, troque só o bloco "3) Correios e transportadoras" em `supabase/functions/shipping-quote/index.ts`.
+
+## Ver pedidos e clientes
+
+Os dados pessoais **não** têm leitura pública. Veja em Supabase → Table Editor → `orders` e `customers`.
+Para dar acesso a um painel administrativo futuro: `insert into public.admins (email) values ('seu@email.com');`
+
+## Limitações conhecidas (leia antes de divulgar a loja)
+
+- **Valor do frete no pedido vem do navegador.** O servidor recalcula os produtos, mas aceita o frete enviado. Como o pedido é confirmado por você no WhatsApp, confira o frete antes de cobrar. O reforço é mover `create_order` para uma Edge Function que refaça a cotação.
+- **CPF e endereço ficam em texto no banco** (protegidos por RLS). Como a loja trata dados pessoais, vale incluir política de privacidade (LGPD) e, se quiser, criptografar o CPF.
+- **Sem pagamento online.** O pedido segue pelo WhatsApp.
+- **Sem painel de edição de produtos nesta versão.** Edite produtos, preços e fotos no Table Editor do Supabase (as fotos novas vão em `imagens/` e o caminho em `products.img`).
+- Cadastro já existente (mesmo CPF) em outro aparelho não é alterado; o cliente é orientado a falar com a loja.
