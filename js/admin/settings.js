@@ -16,6 +16,7 @@ export async function renderStore(el) {
     ${field("Título principal", "banner_title", s.banner_title, "w")}
     <label class="f w">Texto abaixo do título<textarea name="banner_text">${esc(s.banner_text)}</textarea></label>
     ${field("WhatsApp (com DDD)", "whats", s.whats, 'inputmode="numeric"', "<small>Só números. Ex.: 5563999341818</small>")}
+    ${field("2º WhatsApp (opcional)", "whats2", s.whats2, 'inputmode="numeric"', "<small>Só números. Ex.: 5563988887777. Deixe vazio para não mostrar.</small>")}
     ${field("Instagram", "instagram", s.instagram, "", "<small>Ex.: @joaoealicekids</small>")}
     ${field("Horário de atendimento", "hours", s.hours, "w")}
     ${field("Endereço", "address", s.address, "w")}
@@ -25,8 +26,10 @@ export async function renderStore(el) {
   $("#sForm", el).onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
+    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
     row.whats = digits(row.whats);
+    row.whats2 = digits(row.whats2);
+    if (row.whats2 && !/^\d{12,13}$/.test(row.whats2)) return msg(el, "2º WhatsApp inválido. Use 55 + DDD + número (12 ou 13 dígitos).");
     if (!row.name) return msg(el, "Informe o nome da loja.");
     if (row.whats && !/^\d{12,13}$/.test(row.whats)) return msg(el, "WhatsApp inválido. Use 55 + DDD + número (12 ou 13 dígitos).");
     if (row.maps_url && !/^https:\/\//.test(row.maps_url)) return msg(el, "O link do mapa precisa começar com https://");

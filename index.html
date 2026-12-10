@@ -46,7 +46,7 @@
     <nav class="nvd" id="nvd" aria-label="Categorias"></nav>
     <input class="search" id="q" type="search" placeholder="Procurar produtos..." aria-label="Procurar produtos">
     <button class="hbtn" id="meBtn" hidden>Meus dados</button>
-    <button class="hbtn" id="cartBtn" aria-label="Abrir carrinho"><span id="tot">R$ 0,00</span><b id="cnt">0</b></button>
+    <button class="hbtn" id="cartBtn" aria-label="Abrir carrinho"><span id="cartBtnIc"></span><span id="tot">R$ 0,00</span><b id="cnt">0</b></button>
     <button class="hbtn menubtn" id="menuBtn" aria-label="Abrir menu" aria-expanded="false">☰</button>
   </div>
   <nav class="mnav" id="mnav" hidden aria-label="Categorias"></nav>
@@ -76,7 +76,8 @@
 
 <!-- Carrinho -->
 <dialog id="cartDlg" aria-label="Seu pedido">
-  <h3>Seu pedido</h3>
+  <button class="xbtn xs" type="button" data-close aria-label="Fechar e voltar à loja">✕</button>
+  <h3><span id="cartTitleIc"></span>Seu pedido</h3>
   <div id="cartLines"></div>
   <section class="shipbox" aria-labelledby="shipTitle">
     <h4 id="shipTitle">Calcular frete</h4>
@@ -100,6 +101,7 @@
 
 <!-- Cadastro rápido do cliente (checkout) -->
 <dialog id="ckDlg" aria-label="Seus dados">
+  <button class="xbtn xs" type="button" data-close aria-label="Fechar e voltar à loja">✕</button>
   <h3 id="ckTitle">Seus dados</h3>
   <p class="hint" id="ckHint">Preencha uma vez; da próxima compra seus dados já aparecem aqui.</p>
   <form id="ckForm" novalidate autocomplete="on">
@@ -136,6 +138,7 @@
 
 <!-- Pedido enviado -->
 <dialog id="okDlg" aria-label="Pedido criado">
+  <button class="xbtn xs" type="button" data-close aria-label="Fechar e voltar à loja">✕</button>
   <h3>Pedido criado!</h3>
   <p id="okText"></p>
   <a class="btn wa" id="okWa" href="#" target="_blank" rel="noopener">Abrir WhatsApp e enviar o pedido</a>

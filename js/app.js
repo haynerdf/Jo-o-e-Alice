@@ -4,6 +4,7 @@ import { $, esc, money, digits, maskCEP, storage } from "./utils.js";
 import { STORAGE_KEYS } from "./config.js";
 import { cart } from "./cart.js";
 import { shipping, mountShippingResult, bindCepForm } from "./shipping.js";
+import { cartIcon, waIcon, igIcon } from "./icons.js";
 import { initCheckout, openCheckout, hasSavedCustomer } from "./checkout.js";
 import { pictureHtml, hasImg } from "./media.js";
 import { showProduct, clearProduct, productFromHash } from "./seo.js";
@@ -34,13 +35,13 @@ function renderTop() {
   if (s.banner_title) $("#hTitle").textContent = s.banner_title;
   if (s.banner_text) $("#hText").textContent = s.banner_text;
 
-  const wd = digits(s.whats);
-  const tel = wd.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
+  const fmtTel = (d) => d.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
   const ig = String(s.instagram || "").trim();
   const igUrl = ig ? (ig.startsWith("https://") ? ig : `https://instagram.com/${encodeURIComponent(ig.replace(/^@/, ""))}`) : "";
   const igTxt = ig ? "@" + ig.replace(/\/+$/, "").split("/").pop().replace(/^@/, "") : "";
   const map = s.maps_url?.startsWith("https://") ? s.maps_url : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((s.name || "") + " " + (s.address || ""))}`;
-  const contact = [wd && `<p>WhatsApp: <a href="https://wa.me/${esc(wd)}" target="_blank" rel="noopener">${esc(tel)}</a></p>`, igUrl && `<p>Instagram: <a href="${esc(igUrl)}" target="_blank" rel="noopener">${esc(igTxt)}</a></p>`].filter(Boolean).join("");
+  const wa = (n) => { const d = digits(n); return d ? `<p class="ct"><a href="https://wa.me/${esc(d)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(fmtTel(d))}">${waIcon()}<span>${esc(fmtTel(d))}</span></a></p>` : ""; };
+  const contact = [wa(s.whats), wa(s.whats2), igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>${esc(igTxt)}</span></a></p>`].filter(Boolean).join("");
   $("#foot").innerHTML =
     `<section class="fc"><h3><span class="fi" aria-hidden="true">📍</span>Endereço</h3><p>${esc(s.address)}</p><a class="fl" href="${esc(map)}" target="_blank" rel="noopener">Ver localização no mapa</a></section>` +
     `<section class="fc"><h3><span class="fi" aria-hidden="true">🕘</span>Horário de atendimento</h3><p>${esc(s.hours)}</p></section>` +
@@ -186,6 +187,9 @@ async function init() {
   shipping.subscribe(renderTotals);
   mountShippingResult($("#cartShip"));
   bindCepForm($("#cartCepForm"), $("#cartCep"), () => cart.quoteItems());
+  $("#cartBtnIc").innerHTML = cartIcon();
+  $("#cartTitleIc").innerHTML = cartIcon("big");
+  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
   initCheckout({ onOrderDone, whats: () => settings.whats });
 
   $("#cartBtn").onclick = openCart;

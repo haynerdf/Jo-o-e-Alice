@@ -185,3 +185,17 @@ h3.nm{margin:0}
 .mode:focus-within{outline:3px solid var(--blue);outline-offset:2px}
 .mode small{color:var(--muted);font-size:12px}
 .pickinfo{background:var(--blue-s);border-radius:12px;padding:12px 14px;margin:14px 0;font-size:14px}
+
+/* X de fechar em todas as telas + ícones */
+.xbtn.xs{position:sticky;top:0;float:right;margin:-8px -8px 0 8px;display:grid;place-items:center;cursor:pointer;color:#262536}
+.xbtn:hover{background:var(--pink-s)}
+.xbtn.xpage{position:static;display:grid;place-items:center;text-decoration:none;color:#262536;flex:none;margin-left:8px}
+.ic{width:20px;height:20px;flex:none;vertical-align:-4px}
+.ic-cart.big{width:26px;height:26px;margin-right:8px;color:var(--pink-d);vertical-align:-5px}
+#cartBtnIc{display:flex}
+.ct{margin:0}
+.ct a{display:inline-flex;align-items:center;gap:10px;color:var(--text);font-weight:600;text-decoration:none}
+.ct a:hover span{text-decoration:underline}
+.ct .ic{width:26px;height:26px}
+.ic-wa{color:#128c4a}
+.ic-ig{color:#c2257f}

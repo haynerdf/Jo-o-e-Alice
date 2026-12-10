@@ -6,7 +6,7 @@ const srv = http.createServer((q,s)=>{ let p = decodeURIComponent(q.url.split('?
   fs.readFile(f,(e,d)=>{ if(e){s.writeHead(404);s.end();return;} s.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'}); s.end(d);});}).listen(8765);
 
 const SB='https://wyfkfqeyrddxuzdftqsu.supabase.co';
-const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
+const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
 const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null}];
 const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
  {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''}];
@@ -125,6 +125,24 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   t('retirada: não guarda token no aparelho', (await pk.evaluate(()=>localStorage.getItem('jea.customer.v1')))===null);
   // alternar manualmente para entrega mostra os campos de novo
   await pk.click('#okClose'); await pk.evaluate(()=>{});
+
+  // X para fechar, ícones e 2º WhatsApp
+  const xp=await ctx.newPage(); await xp.goto('http://localhost:8765/'); await xp.waitForSelector('.p');
+  t('rodapé: 2 WhatsApps com ícone + Instagram com ícone', (await xp.locator('#foot .ct svg.ic-wa').count())===2 && (await xp.locator('#foot .ct svg.ic-ig').count())===1 && (await xp.textContent('#foot')).includes('(63) 98888-7777'));
+  t('ícone do carrinho no botão do topo', (await xp.locator('#cartBtn svg.ic-cart').count())===1);
+  await xp.click('#cartBtn'); await xp.waitForSelector('#cartDlg[open]');
+  t('ícone do carrinho na tela do carrinho', (await xp.locator('#cartDlg h3 svg.ic-cart').count())===1);
+  await xp.click('#cartDlg [data-close]'); await xp.waitForFunction(()=>!document.querySelector('#cartDlg').open); t('X fecha o carrinho', true);
+  await xp.click('.p [data-open="p1"].btn'); await xp.waitForSelector('#prodDlg[open]'); await xp.click('#pdClose');
+  await xp.waitForFunction(()=>!document.querySelector('#prodDlg').open && !location.hash); t('X fecha o produto e volta à loja', !xp.url().includes('#/produto'));
+  await xp.evaluate(()=>document.querySelector('#ckDlg').showModal()); t('checkout tem X', await xp.isVisible('#ckDlg [data-close]'));
+  await xp.click('#ckDlg [data-close]'); await xp.waitForFunction(()=>!document.querySelector('#ckDlg').open); t('X fecha o checkout', true);
+  await xp.evaluate(()=>document.querySelector('#okDlg').showModal()); t('"pedido criado" tem X', await xp.isVisible('#okDlg [data-close]'));
+  await xp.click('#okDlg [data-close]'); await xp.waitForFunction(()=>!document.querySelector('#okDlg').open);
+  await xp.evaluate(()=>document.querySelector('#cartDlg').showModal()); await xp.screenshot({path:'/tmp/jea-shot-s7_cart.png'}); await xp.evaluate(()=>document.querySelector('#cartDlg').close());
+  await xp.locator('footer').scrollIntoViewIfNeeded(); await xp.locator('#foot').screenshot({path:'/tmp/jea-shot-s8_foot.png'});
+  const pv=await ctx.newPage(); await pv.goto('http://localhost:8765/privacidade.html'); await pv.click('a.xpage'); await pv.waitForSelector('.p');
+  t('X da política de privacidade volta à loja', !pv.url().includes('privacidade'));
   console.log(R.join('\n')); console.log('\nERROS DE CONSOLE:', errors.length?errors.join('\n'):'nenhum');
   await b.close(); srv.close();
 })().catch(e=>{console.error('FALHA NO SCRIPT',e); process.exit(1);});
