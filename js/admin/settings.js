@@ -2,7 +2,7 @@
 import * as db from "./client.js";
 import { $, esc, toast, busy, num, field } from "./ui.js";
 import { digits, validCEP, maskCEP } from "../utils.js";
-import { processAvatar } from "./images.js";
+import { processAvatar, processImage } from "./images.js";
 
 const inputs = (o) => o; // (reservado para validações futuras)
 const seller = (n, title, s) => {
@@ -30,6 +30,11 @@ export async function renderStore(el) {
     ${field("Instagram", "instagram", s.instagram, "", "<small>Ex.: @joaoealicekids</small>")}
     ${field("Horário de atendimento", "hours", s.hours, "w")}
     ${field("Endereço", "address", s.address, "w")}
+    <fieldset class="w" style="border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px"><legend>Foto da loja (aparece junto do endereço)</legend>
+      <img id="sStoreImg" alt="" ${s.store_photo ? `src="${esc(s.store_photo)}"` : "hidden"} style="width:100%;max-width:320px;aspect-ratio:16/10;object-fit:cover;border-radius:12px;background:#eee">
+      <label class="f">Foto da fachada ou do interior<input type="file" id="sStoreFile" accept="image/jpeg,image/png,image/webp"></label>
+      ${s.store_photo ? '<label class="chk"><input type="checkbox" name="store_nophoto">Remover a foto</label>' : ""}
+    </fieldset>
     ${field("Link do mapa (Google Maps)", "maps_url", s.maps_url, "w")}
     <p class="formerr w" role="alert" hidden></p>
     <div class="row w"><button class="btn" type="submit" id="sSave">Salvar</button></div></form></div>`;
@@ -38,6 +43,12 @@ export async function renderStore(el) {
     const f = e.target.files[0]; if (!f) return;
     try { msg(el, ""); avatars[n] = await processAvatar(f); const im = $(`#sImg${n}`, el); im.src = URL.createObjectURL(avatars[n]); im.hidden = false; }
     catch (x) { delete avatars[n]; e.target.value = ""; msg(el, x.message); }
+  };
+  let storeImg = null;
+  $("#sStoreFile", el).onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try { msg(el, ""); storeImg = await processImage(f); const im = $("#sStoreImg", el); im.src = URL.createObjectURL(storeImg.jpg); im.hidden = false; }
+    catch (x) { storeImg = null; e.target.value = ""; msg(el, x.message); }
   };
   $("#sForm", el).onsubmit = async (e) => {
     e.preventDefault();
@@ -56,6 +67,12 @@ export async function renderStore(el) {
         if (avatars[n]) { const path = `vendedores/v${n}-${Date.now()}.jpg`; await db.upload(path, avatars[n]); row[k + "_photo"] = db.publicUrl(path); }
         else if (f[k + "_nophoto"]?.checked) row[k + "_photo"] = "";
       }
+      if (storeImg) {
+        const base = `loja/loja-${Date.now()}`;
+        await db.upload(`${base}.jpg`, storeImg.jpg);
+        if (storeImg.webp900) await db.upload(`${base}-900.webp`, storeImg.webp900);
+        row.store_photo = db.publicUrl(`${base}.jpg`);
+      } else if (f.store_nophoto?.checked) row.store_photo = "";
       await db.update("settings", "id=eq.1", { ...row, updated_at: new Date().toISOString() }); toast("Dados da loja salvos."); renderStore(el); });
   };
 }

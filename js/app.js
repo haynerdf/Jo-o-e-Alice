@@ -54,10 +54,18 @@ function renderTop() {
   const wa = (v) => `<p class="ct sel"><a href="https://wa.me/${esc(v.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(v.name)} ${esc(fmtTel(v.whats))}">${avatar(v, 40)}<span class="who"><b>${esc(v.name)}</b><span class="wn">${waIcon()}${esc(fmtTel(v.whats))}</span></span></a></p>`;
   const contact = [...getSellers(s).map(wa), igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>${esc(igTxt)}</span></a></p>`].filter(Boolean).join("");
   $("#foot").innerHTML =
-    `<section class="fc"><h3><span class="fi" aria-hidden="true">📍</span>Endereço</h3><p>${esc(s.address)}</p><a class="fl" href="${esc(map)}" target="_blank" rel="noopener">Ver localização no mapa</a></section>` +
+    `<section class="fc"><h3><span class="fi" aria-hidden="true">📍</span>Endereço</h3>${storePhoto(s.store_photo, map)}<p>${esc(s.address)}</p><a class="fl" href="${esc(map)}" target="_blank" rel="noopener">Ver localização no mapa</a></section>` +
     `<section class="fc"><h3><span class="fi" aria-hidden="true">🕘</span>Horário de atendimento</h3><p>${esc(s.hours)}</p></section>` +
     (contact ? `<section class="fc"><h3><span class="fi" aria-hidden="true">💬</span>Fale com a gente</h3>${contact}</section>` : "");
   $("#fcopy").innerHTML = `© ${new Date().getFullYear()} ${esc(s.name || "")} · <a href="privacidade.html">Política de privacidade</a>`;
+}
+
+/** Foto da loja no cartão de endereço (clicar abre o mapa). WebP quando existir. */
+function storePhoto(url, map) {
+  const u = String(url || "").trim();
+  if (!u.startsWith("https://")) return "";
+  const webp = u.replace(/\.jpg$/i, "-900.webp");
+  return `<a class="storeph" href="${esc(map)}" target="_blank" rel="noopener" aria-label="Ver a loja no mapa"><picture>${webp !== u ? `<source type="image/webp" srcset="${esc(webp)}">` : ""}<img src="${esc(u)}" alt="Foto da loja João e Alice Kids" loading="lazy" decoding="async" width="900" height="563"></picture></a>`;
 }
 
 function renderMenu() {

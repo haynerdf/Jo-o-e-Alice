@@ -226,3 +226,7 @@ a.seller:hover,a.seller:focus-visible{border-color:#128c4a;background:#eefaf3}
 a.seller .go{margin-left:auto;color:#128c4a;display:flex}
 a.seller .go .ic{width:28px;height:28px}
 dialog#consultDlg{width:min(94vw,420px)}
+
+.storeph{display:block;border-radius:12px;overflow:hidden;margin:2px 0 8px;line-height:0}
+.storeph picture{display:block}
+.storeph img{width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;display:block}
