@@ -103,6 +103,28 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await pg.click('#okClose'); t('carrinho esvaziou', (await pg.textContent('#cnt'))==='0');
   t('botão "Meus dados" aparece', await pg.isVisible('#meBtn'));
   t('token do cliente guardado no navegador', (await pg.evaluate(()=>localStorage.getItem('jea.customer.v1')))==='"22222222-2222-2222-2222-222222222222"');
+
+  // Retirada na loja: sem cadastro (só nome e WhatsApp)
+  const pk=await ctx.newPage(); await pk.goto('http://localhost:8765/'); await pk.waitForSelector('.p');
+  await pk.evaluate(()=>localStorage.removeItem('jea.customer.v1')); await pk.reload(); await pk.waitForSelector('.p');
+  await pk.click('.p [data-open="p1"].btn'); await pk.waitForSelector('#pdCep');
+  await pk.click('.sz[data-z="4"]'); await pk.click('#pdAdd'); await pk.waitForSelector('#cartDlg[open]');
+  await pk.fill('#cartCep','77006200'); await pk.waitForSelector('#cartShip .opt:has-text("Retirar")'); await pk.click('#cartShip .opt:has-text("Retirar")');
+  await pk.click('#goCheckout'); await pk.waitForSelector('#ckDlg[open]');
+  t('retirada: abre já no modo retirada', await pk.isChecked('[name=modo][value=retirada]'));
+  t('retirada: esconde CPF, e-mail e endereço', !(await pk.isVisible('[name=cpf]')) && !(await pk.isVisible('[name=email]')) && !(await pk.isVisible('[name=endereco]')) && !(await pk.isVisible('#ckShipWrap')) && await pk.isVisible('#ckPick'));
+  await pk.screenshot({path:'/tmp/jea-shot-s6_retirada.png'});
+  await pk.click('#ckSubmit'); t('retirada: exige nome', (await pk.textContent('#ckErr')).includes('nome completo'));
+  await pk.fill('[name=nome]','Ana Paula'); await pk.fill('[name=whatsapp]','63999341818');
+  const n0=calls.length; await pk.click('#ckSubmit'); await pk.waitForSelector('#okDlg[open]');
+  const nc=calls.slice(n0); const po=nc.find(c=>c[0]==='create_order'); const pj=po&&JSON.parse(po[1]);
+  t('retirada: NÃO cria cadastro de cliente', !nc.some(c=>c[0]==='save_customer'));
+  t('retirada: pedido sem cliente, só nome e WhatsApp', !!pj && pj.customerId===null && pj.shipping.code==='retirada' && Object.keys(pj.snapshot).sort().join()==='nome,whatsapp');
+  const pm=decodeURIComponent((await pk.getAttribute('#okWa','href')).split('text=')[1]);
+  t('retirada: mensagem do WhatsApp com "Retirada na loja"', pm.includes('Entrega: Retirada na loja') && pm.includes('Ana Paula'));
+  t('retirada: não guarda token no aparelho', (await pk.evaluate(()=>localStorage.getItem('jea.customer.v1')))===null);
+  // alternar manualmente para entrega mostra os campos de novo
+  await pk.click('#okClose'); await pk.evaluate(()=>{});
   console.log(R.join('\n')); console.log('\nERROS DE CONSOLE:', errors.length?errors.join('\n'):'nenhum');
   await b.close(); srv.close();
 })().catch(e=>{console.error('FALHA NO SCRIPT',e); process.exit(1);});

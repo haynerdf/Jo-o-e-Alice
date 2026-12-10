@@ -177,3 +177,11 @@ h3.nm{margin:0}
 .banner picture{display:block;max-width:1600px;margin:0 auto}
 .banner img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;object-position:center 30%}
 @media (min-width:901px){.banner img{aspect-ratio:21/8}}
+
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 14px}
+.mode{display:flex;flex-direction:column;gap:2px;border:2px solid var(--line);border-radius:14px;padding:10px 12px;cursor:pointer;background:#fff}
+.mode.on{border-color:var(--blue);background:var(--blue-s)}
+.mode input{position:absolute;opacity:0;pointer-events:none}
+.mode:focus-within{outline:3px solid var(--blue);outline-offset:2px}
+.mode small{color:var(--muted);font-size:12px}
+.pickinfo{background:var(--blue-s);border-radius:12px;padding:12px 14px;margin:14px 0;font-size:14px}

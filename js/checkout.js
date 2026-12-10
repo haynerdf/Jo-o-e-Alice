@@ -12,6 +12,7 @@ const errBox = $("#ckErr");
 const submitBtn = $("#ckSubmit");
 
 let editOnly = false;
+let pickup = false;
 let token = storage.get(STORAGE_KEYS.customerToken);
 let lookupCtrl = null;
 let onDone = () => {};
@@ -34,7 +35,20 @@ export function initCheckout({ onOrderDone, whats }) {
   f("whatsapp").addEventListener("blur", () => { if (f("whatsapp").value) check(f("whatsapp"), validPhone(f("whatsapp").value), "Telefone inválido"); });
   form.addEventListener("input", (e) => { e.target.removeAttribute("aria-invalid"); hideError(); });
   form.addEventListener("submit", onSubmit);
+  $("#ckMode").addEventListener("change", (e) => { if (e.target.name === "modo") setMode(e.target.value === "retirada"); });
   $("#ckCancel").onclick = () => dlg.close();
+}
+
+/** Retirada na loja: só nome e WhatsApp; esconde CPF, e-mail e endereço. */
+function setMode(p) {
+  pickup = p && !editOnly;
+  form.querySelectorAll("[data-full]").forEach((el) => { el.hidden = pickup; });
+  $("#ckPick").hidden = !pickup;
+  $("#ckShipWrap").hidden = editOnly || pickup;
+  $("#ckMode").hidden = editOnly;
+  for (const r of form.elements.modo) { r.checked = (r.value === "retirada") === pickup; r.closest(".mode").classList.toggle("on", r.checked); }
+  hideError();
+  setBusy(false);
 }
 
 /** Abre o formulário. editOnly=true → só editar dados (sem pedido). */
@@ -46,8 +60,8 @@ export async function openCheckout({ editMode = false } = {}) {
     ? "Atualize o que precisar e salve."
     : "Preencha uma vez; nas próximas compras seus dados já aparecem aqui.";
   submitBtn.textContent = editMode ? "Salvar meus dados" : "Enviar pedido pelo WhatsApp";
-  $("#ckShipWrap").hidden = editMode;
   f("cpf").readOnly = false;
+  setMode(!editMode && shipping.state.selected?.code === "retirada");
   dlg.showModal();
 
   if (token) {
@@ -64,6 +78,7 @@ export async function openCheckout({ editMode = false } = {}) {
     } catch { /* segue com o formulário em branco */ }
     setBusy(false);
   }
+  if (pickup) { (f("nome").value ? f("whatsapp") : f("nome")).focus(); return; }
   if (!f("cep").value) f("cep").value = maskCEP(shipping.state.cep || storage.get(STORAGE_KEYS.cep, ""));
   const cepNow = digits(f("cep").value);
   if (cepNow.length === 8) {
@@ -108,7 +123,10 @@ const showError = (m) => { errBox.textContent = m; errBox.hidden = false; };
 const hideError = () => { errBox.hidden = true; };
 
 function validate() {
-  const rules = [
+  const rules = pickup ? [
+    ["nome", (v) => v.trim().split(/\s+/).length >= 2 && v.trim().length >= 5, "Informe o nome completo"],
+    ["whatsapp", validPhone, "WhatsApp/telefone inválido. Use DDD + número."],
+  ] : [
     ["nome", (v) => v.trim().split(/\s+/).length >= 2 && v.trim().length >= 5, "Informe o nome completo"],
     ["cpf", validCPF, "CPF inválido"],
     ["whatsapp", validPhone, "WhatsApp/telefone inválido. Use DDD + número."],
@@ -121,7 +139,7 @@ function validate() {
     ["uf", (v) => v, "Escolha o estado"],
   ];
   for (const [name, test, msg] of rules) if (!check(f(name), !!test(f(name).value), msg)) { f(name).focus(); return false; }
-  if (!editOnly) {
+  if (!editOnly && !pickup) {
     const s = shipping.state;
     if (s.loading) { showError("Aguarde o cálculo do frete."); return false; }
     if (!s.selected || s.cep !== digits(f("cep").value)) { showError("Escolha uma forma de entrega para este CEP."); return false; }
@@ -142,6 +160,7 @@ async function onSubmit(e) {
   const payload = Object.fromEntries(new FormData(form));
   setBusy(true, editOnly ? "Salvando…" : "Enviando pedido…");
   try {
+    if (pickup) return await sendPickup(payload);
     const res = await saveCustomer(payload, token);
     if (res.token) { token = res.token; storage.set(STORAGE_KEYS.customerToken, token); }
 
@@ -164,6 +183,23 @@ async function onSubmit(e) {
   } catch (err) {
     showError(err.message);
   } finally { setBusy(false); }
+}
+
+// Retirada: pedido sem cadastro (nada é salvo no aparelho nem na tabela de clientes)
+async function sendPickup(payload) {
+  const opt = shipping.state.data?.options.find((o) => o.code === "retirada");
+  const ship = { code: "retirada", name: "Retirar na loja", price: 0, days: opt?.days ?? 1 };
+  const c = { nome: payload.nome.trim(), whatsapp: maskPhone(payload.whatsapp) };
+  const order = await createOrder({
+    customerId: null,
+    snapshot: { nome: c.nome, whatsapp: digits(payload.whatsapp) },
+    items: cart.lines().map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
+    shipping: { ...ship, cep: "" },
+  });
+  const msg = buildWhatsAppMessage(order, c, ship);
+  cart.clear();
+  dlg.close();
+  onDone({ order, priceChanged: false, whatsUrl: `https://wa.me/${digits(getWhats())}?text=${encodeURIComponent(msg)}`, existingWithoutToken: false });
 }
 
 function buildWhatsAppMessage(order, c, ship) {

@@ -103,19 +103,24 @@
   <h3 id="ckTitle">Seus dados</h3>
   <p class="hint" id="ckHint">Preencha uma vez; da próxima compra seus dados já aparecem aqui.</p>
   <form id="ckForm" novalidate autocomplete="on">
+    <div class="modes" id="ckMode" role="radiogroup" aria-label="Como você quer receber">
+      <label class="mode on"><input type="radio" name="modo" value="entrega" checked><b>Receber em casa</b><small>Cadastro rápido</small></label>
+      <label class="mode"><input type="radio" name="modo" value="retirada"><b>Retirar na loja</b><small>Só nome e WhatsApp</small></label>
+    </div>
     <div class="fg2">
       <label class="f w">Nome completo<input name="nome" autocomplete="name" required></label>
-      <label class="f">CPF<input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" required></label>
+      <label class="f" data-full>CPF<input name="cpf" inputmode="numeric" autocomplete="off" placeholder="000.000.000-00" maxlength="14" required></label>
       <label class="f">WhatsApp / Telefone<input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(63) 99999-9999" maxlength="15" required></label>
-      <label class="f w">E-mail<input name="email" type="email" autocomplete="email" required></label>
-      <label class="f">CEP<span class="cepwrap"><input name="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9" required><i class="spin" id="ckSpin" hidden aria-hidden="true"></i></span></label>
-      <label class="f">Número<input name="numero" autocomplete="off" required></label>
-      <label class="f w">Endereço<input name="endereco" autocomplete="address-line1" required></label>
-      <label class="f">Complemento<input name="complemento" autocomplete="address-line2" placeholder="Apto, bloco, casa..."></label>
-      <label class="f">Bairro<input name="bairro" required></label>
-      <label class="f">Cidade<input name="cidade" autocomplete="address-level2" required></label>
-      <label class="f">Estado<select name="uf" autocomplete="address-level1" required></select></label>
+      <label class="f w" data-full>E-mail<input name="email" type="email" autocomplete="email" required></label>
+      <label class="f" data-full>CEP<span class="cepwrap"><input name="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9" required><i class="spin" id="ckSpin" hidden aria-hidden="true"></i></span></label>
+      <label class="f" data-full>Número<input name="numero" autocomplete="off" required></label>
+      <label class="f w" data-full>Endereço<input name="endereco" autocomplete="address-line1" required></label>
+      <label class="f" data-full>Complemento<input name="complemento" autocomplete="address-line2" placeholder="Apto, bloco, casa..."></label>
+      <label class="f" data-full>Bairro<input name="bairro" required></label>
+      <label class="f" data-full>Cidade<input name="cidade" autocomplete="address-level2" required></label>
+      <label class="f" data-full>Estado<select name="uf" autocomplete="address-level1" required></select></label>
     </div>
+    <p class="pickinfo" id="ckPick" hidden><b>Retirada na loja – grátis.</b> Não precisa de cadastro: avisamos pelo WhatsApp quando o pedido estiver pronto.</p>
     <div id="ckShipWrap" class="shipbox">
       <h4>Entrega</h4>
       <div id="ckShip" class="shipres"></div>

@@ -52,11 +52,22 @@ Deno.serve(async (req) => {
 
     // ---------- Pedido ----------
     const { customerId, snapshot, items, shipping } = body;
+    const pickup = shipping?.code === "retirada";
     const cep = String(shipping?.cep ?? "").replace(/\D/g, "");
-    if (typeof customerId !== "string" || !UUID.test(customerId)) return out({ error: "Cliente inválido" }, 422);
+    // Sem cadastro só é aceito para retirada na loja
+    if (customerId == null) {
+      if (!pickup) return out({ error: "Cadastro obrigatório para entrega" }, 422);
+    } else if (typeof customerId !== "string" || !UUID.test(customerId)) return out({ error: "Cliente inválido" }, 422);
     if (!Array.isArray(items) || !items.length || items.length > 50) return out({ error: "Carrinho vazio ou inválido" }, 422);
-    if (cep.length !== 8 || typeof shipping?.code !== "string") return out({ error: "Escolha a forma de entrega" }, 422);
+    if (typeof shipping?.code !== "string" || (!pickup && cep.length !== 8)) return out({ error: "Escolha a forma de entrega" }, 422);
 
+    let serverShipping: any;
+    if (pickup) {
+      // Retirada não depende de CEP: confere só se a loja a oferece
+      const { data: cfg } = await db.from("shipping_config").select("pickup_enabled,handling_days").eq("id", 1).single();
+      if (!cfg?.pickup_enabled) return out({ error: "A retirada na loja não está disponível no momento." }, 409);
+      serverShipping = { code: "retirada", name: "Retirar na loja", price: 0, days: Number(cfg.handling_days), cep, estimated: false, source: "loja" };
+    } else {
     // O frete considera o total por produto (somando tamanhos diferentes do mesmo item).
     const qtyById = new Map<string, number>();
     for (const i of items) qtyById.set(String(i.id), (qtyById.get(String(i.id)) ?? 0) + (parseInt(i.qty) || 1));
@@ -74,9 +85,10 @@ Deno.serve(async (req) => {
     const opt = quote.options.find((o: any) => o.code === shipping.code);
     if (!opt) return out({ error: "Essa forma de entrega não está disponível. Recalcule o frete e escolha de novo." }, 409);
 
-    const serverShipping = { code: opt.code, name: opt.name, price: opt.price, days: opt.days, cep, estimated: !!opt.estimated, source: quote.source };
+    serverShipping = { code: opt.code, name: opt.name, price: opt.price, days: opt.days, cep, estimated: !!opt.estimated, source: quote.source };
+    }
     const { data, error } = await db.rpc("create_order", {
-      p_customer: customerId, p_snapshot: snapshot ?? {}, p_items: items, p_shipping: serverShipping,
+      p_customer: customerId ?? null, p_snapshot: snapshot ?? {}, p_items: items, p_shipping: serverShipping,
     });
     if (error) return out({ error: error.message }, 422);
     return out(data);
