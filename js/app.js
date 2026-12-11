@@ -6,7 +6,7 @@ import { cart } from "./cart.js";
 import { shipping, mountShippingResult, bindCepForm } from "./shipping.js";
 import { getSellers, fmtTel, avatar } from "./sellers.js";
 import { pickupUnits } from "./units.js";
-import { cartIcon, waIcon, igIcon } from "./icons.js";
+import { cartIcon, waIcon, igIcon, ytIcon } from "./icons.js";
 import { initCheckout, openCheckout, hasSavedCustomer } from "./checkout.js";
 import { pictureHtml, hasImg } from "./media.js";
 import { showProduct, clearProduct, productFromHash } from "./seo.js";
@@ -133,11 +133,17 @@ function renderTop() {
   const igTxt = ig ? "@" + ig.replace(/\/+$/, "").split("/").pop().replace(/^@/, "") : "";
   const map = s.maps_url?.startsWith("https://") ? s.maps_url : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((s.name || "") + " " + (s.address || ""))}`;
   const wa = (v) => `<p class="ct sel"><a href="https://wa.me/${esc(v.whats)}" target="_blank" rel="noopener" aria-label="WhatsApp ${esc(v.name)} ${esc(fmtTel(v.whats))}">${avatar(v, 40)}<span class="who"><b>${esc(v.name)}</b><span class="wn">${waIcon()}${esc(fmtTel(v.whats))}</span></span></a></p>`;
-  const contact = [...getSellers(s).map(wa), igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>${esc(igTxt)}</span></a></p>`].filter(Boolean).join("");
+  const contact = getSellers(s).map(wa).join("");
+  const yt = String(s.youtube || "").trim();
+  const ytUrl = yt ? (yt.startsWith("https://") ? yt : `https://www.youtube.com/@${encodeURIComponent(yt.replace(/^@/, ""))}`) : "";
+  const ytTxt = yt ? (yt.startsWith("https://") ? (yt.replace(/\/+$/, "").split("/").pop() || "YouTube").replace(/^@?/, "@") : "@" + yt.replace(/^@/, "")) : "";
+  const social = [igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>Instagram <small class="muted">${esc(igTxt)}</small></span></a></p>`,
+    ytUrl && `<p class="ct"><a href="${esc(ytUrl)}" target="_blank" rel="noopener" aria-label="YouTube ${esc(ytTxt)}">${ytIcon()}<span>YouTube <small class="muted">${esc(ytTxt)}</small></span></a></p>`].filter(Boolean).join("");
   $("#foot").innerHTML =
     `<section class="fc"><h3><span class="fi" aria-hidden="true">📍</span>Endereço</h3>${storePhoto(s.store_photo, map)}<p>${esc(s.address)}</p><a class="fl" href="${esc(map)}" target="_blank" rel="noopener">Ver localização no mapa</a></section>` +
     `<section class="fc"><h3><span class="fi" aria-hidden="true">🕘</span>Horário de atendimento</h3><p>${esc(s.hours)}</p></section>` +
-    (contact ? `<section class="fc"><h3><span class="fi" aria-hidden="true">💬</span>Fale com a gente</h3>${contact}</section>` : "");
+    (contact ? `<section class="fc"><h3><span class="fi" aria-hidden="true">💬</span>Fale com a gente</h3>${contact}</section>` : "") +
+    (social ? `<section class="fc"><h3><span class="fi" aria-hidden="true">🌐</span>Redes sociais</h3>${social}</section>` : "");
   $("#fcopy").innerHTML = `© ${new Date().getFullYear()} ${esc(s.name || "")} · <a href="privacidade.html">Política de privacidade</a>`;
 }
 

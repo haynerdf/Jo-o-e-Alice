@@ -316,3 +316,4 @@ dialog#guideDlg{width:min(96vw,560px)}
 #flash{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#222;color:#fff;padding:.7rem 1.1rem;border-radius:12px;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90vw}
 #flash.on{opacity:1;transform:translate(-50%,0)}
 .storeph[hidden]{display:none}
+.ic-yt{color:#e00}.ct small.muted{display:block;font-weight:500}

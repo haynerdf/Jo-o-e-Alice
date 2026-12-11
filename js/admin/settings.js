@@ -28,6 +28,7 @@ export async function renderStore(el) {
     ${seller(1, "Vendedor 1 (WhatsApp principal)", s)}
     ${seller(2, "Vendedor 2 (opcional)", s)}
     ${field("Instagram", "instagram", s.instagram, "", "<small>Ex.: @joaoealicekids</small>")}
+    ${field("YouTube", "youtube", s.youtube || "", "", "<small>Link do canal (https://youtube.com/@…) ou @canal. Vazio = não mostra.</small>")}
     <label class="f w">Guia de medidas (aparece nos produtos com tamanho)<textarea name="size_guide" rows="8" placeholder="Tam | Idade | Altura&#10;P | 3 a 6 meses | 56 a 64 cm">${esc(s.size_guide)}</textarea>
       <small>Uma linha por tamanho, colunas separadas por | . A 1ª linha é o título. Deixe vazio para não mostrar o guia. <button type="button" class="linkbtn" id="sGuideEx">Usar modelo de exemplo</button> (confira as medidas com a sua tabela de fornecedor antes de salvar).</small></label>
     ${field("Horário de atendimento", "hours", s.hours, "w")}
@@ -60,7 +61,7 @@ export async function renderStore(el) {
   $("#sForm", el).onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "whats_name", "whats2_name", "size_guide", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
+    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "whats_name", "whats2_name", "size_guide", "instagram", "youtube", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
     row.whats = digits(row.whats);
     row.whats2 = digits(row.whats2);
     if (row.whats2 && !/^\d{12,13}$/.test(row.whats2)) return msg(el, "2º WhatsApp inválido. Use 55 + DDD + número (12 ou 13 dígitos).");
