@@ -10,7 +10,7 @@ const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'55
 const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null,pickupOnly:true}];
 const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',colors:'Rosa:#f4a6c0,Azul',gender:'menina',sizesOut:'8',isNew:true,emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
  {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''},
- {id:'p3',name:'BERCO LUNA',ref:'9',price:499,oldPrice:0,cat:'c2',sizes:'',emoji:'🛏️',desc:'',featured:false,soldOut:false,img:''}];
+ {id:'p3',name:'BERCO LUNA',ref:'9',price:499,oldPrice:799,stock:2,video:'https://youtube.com/shorts/abcDEF12345',cat:'c2',sizes:'',emoji:'🛏️',desc:'',featured:false,soldOut:false,img:''}];
 const calls=[]; const errors=[];
 const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0), sub=99.99*qty;
   if(cep==='00000000') return [422,{error:'CEP não encontrado'}];
@@ -170,11 +170,19 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   t('tamanho esgotado fica riscado e desabilitado', (await fx.locator('#prodDlg .sz.out').count())===1 && await fx.locator('#prodDlg .sz.out').isDisabled());
   await fx.click('#pdClose');
   await fx.evaluate(()=>{ window.__shared=null; navigator.share=(d)=>{window.__shared=d;return Promise.resolve();}; });
-  await fx.click('#grid .p [data-share="p1"]'); t('compartilhar usa o menu do celular com link do produto', (await fx.evaluate(()=>window.__shared))?.url.endsWith('#/produto/p1'));
+  await fx.click('#grid .p [data-share="p1"]'); t('compartilhar usa o menu do celular com link do produto', (await fx.evaluate(()=>window.__shared))?.url.endsWith('/p/p1.html'));
   // Móvel: só retirada, na unidade da 104 Norte
   await fx.click('#grid .p [data-open="p3"].btn'); await fx.waitForSelector('#prodDlg[open]');
   t('móvel: avisa "Apenas retirada" e não pede CEP', (await fx.textContent('#prodDlg')).includes('Apenas retirada na loja') && (await fx.locator('#pdCep').count())===0);
+  const dtxt=await fx.textContent('#prodDlg');
+  t('escassez: "Restam 2" e desconto -38% no produto', dtxt.includes('Restam só 2') && (await fx.locator('#prodDlg .tag.off').textContent())==='-38%' && (await fx.locator('#prodDlg .tag.scarce').textContent())==='Restam 2');
+  t('vídeo: só o botão até tocar (nada carregado)', (await fx.locator('#prodDlg .vid iframe').count())===0 && (await fx.locator('#prodDlg [data-playvid]').count())===1);
+  await fx.click('#prodDlg [data-playvid]');
+  t('vídeo: toca YouTube sem cookies (nocookie)', (await fx.getAttribute('#prodDlg .vid iframe','src')).startsWith('https://www.youtube-nocookie.com/embed/abcDEF12345'));
   await fx.click('#pdAdd'); await fx.waitForSelector('#cartDlg[open]');
+  await fx.click('#cartDlg [data-q="1"]'); await fx.click('#cartDlg [data-q="1"]');
+  t('estoque: carrinho não passa de 2 unidades', (await fx.textContent('#cartDlg .qty span'))==='2' && (await fx.textContent('#flash')).includes('Só temos 2'));
+  await fx.click('#cartDlg [data-q="-1"]');
   t('sacola com móvel: sem CEP, só retirada', (await fx.locator('#cartDlg .cepform').isHidden()) && (await fx.textContent('#cartShip')).includes('Retirada na loja') && (await fx.textContent('#sumShip'))==='Grátis');
   await fx.click('#goCheckout'); await fx.waitForSelector('#ckDlg[open]');
   t('checkout trava em retirada (entrega desabilitada)', await fx.isChecked('[name=modo][value=retirada]') && await fx.isDisabled('[name=modo][value=entrega]') && (await fx.textContent('#ckPick')).includes('104 Norte'));

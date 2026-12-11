@@ -303,3 +303,15 @@ dialog#guideDlg{width:min(96vw,560px)}
 .mode.disabled{opacity:.45;cursor:not-allowed}
 .units{border:0;padding:0;margin:8px 0 0;display:grid;gap:8px}
 .units legend{font-weight:600;padding:0;margin-bottom:6px}
+
+/* P3: escassez, desconto e vídeo */
+.tag.off{background:#e11d48;color:#fff}
+.tag.scarce{background:#fff1d6;color:#b45309;font-weight:700}
+.tag.vid{background:var(--blue-s,#e6f2ff);color:#1d5fa8}
+.scarcetxt{margin:.3rem 0 .6rem;color:#b45309;font-weight:700;font-size:.95rem}
+.vid{position:relative;aspect-ratio:9/16;max-height:420px;margin:.6rem 0;border-radius:14px;overflow:hidden;background:#111;display:flex;align-items:center;justify-content:center}
+.vid iframe,.vid video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
+.vidgo{background:var(--pink-d,#d6336c);color:#fff;border:0;border-radius:999px;padding:.7rem 1.3rem;font:600 1rem Poppins,sans-serif;cursor:pointer}
+.vidlink{display:block;text-align:center;margin:.6rem 0}
+#flash{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#222;color:#fff;padding:.7rem 1.1rem;border-radius:12px;opacity:0;pointer-events:none;transition:.2s;z-index:99;max-width:90vw}
+#flash.on{opacity:1;transform:translate(-50%,0)}

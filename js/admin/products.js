@@ -38,7 +38,7 @@ function open(p, dup = false) {
   pending = null;
   const n = !p || dup;
   if (dup) p = { ...p, name: `${p.name} (cópia)`, ref: "", id: undefined };
-  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", sizes_out: "", colors: "", gender: "", pickup_only: false, is_new: false, last_units: false, emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
+  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", sizes_out: "", colors: "", gender: "", pickup_only: false, is_new: false, last_units: false, video_url: "", stock: "", emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
   dlg.innerHTML = `<h3>${n ? "Novo produto" : "Editar produto"}</h3>
   <form id="pForm" class="form" novalidate>
     ${field("Nome", "name", p.name, "w required")}
@@ -59,6 +59,9 @@ function open(p, dup = false) {
       ${field("Largura (cm)", "width_cm", String(p.width_cm).replace(".", ","), 'inputmode="decimal"')}
       ${field("Altura (cm)", "height_cm", String(p.height_cm).replace(".", ","), 'inputmode="decimal"')}
     </div></fieldset>
+    <div class="form w">${field("Vídeo (link)", "video_url", p.video_url || "", 'inputmode="url" placeholder="https://youtube.com/shorts/…" maxlength="300"')}
+      ${field("Estoque (opcional)", "stock", p.stock ?? "", 'inputmode="numeric" placeholder="vazio = não controlar"')}</div>
+    <small class="w">Vídeo: YouTube (inclusive Shorts), link do Instagram/TikTok ou arquivo .mp4. Estoque: com 3 ou menos aparece “Restam N”; pedidos acima do estoque são recusados.</small>
     <label class="chk"><input type="checkbox" name="active"${p.active ? " checked" : ""}>Aparece na loja</label>
     <label class="chk"><input type="checkbox" name="featured"${p.featured ? " checked" : ""}>Destaque</label>
     <label class="chk"><input type="checkbox" name="sold_out"${p.sold_out ? " checked" : ""}>Esgotado</label>
@@ -96,6 +99,10 @@ function open(p, dup = false) {
       pickup_only: f.pickup_only.checked, is_new: f.is_new.checked, last_units: f.last_units.checked,
       active: f.active.checked, featured: f.featured.checked, sold_out: f.sold_out.checked,
     };
+    row.video_url = g("video_url").trim();
+    if (row.video_url && !/^https:\/\/\S+$/.test(row.video_url)) return err("O link do vídeo precisa começar com https://");
+    const st = g("stock").trim(); row.stock = st === "" ? null : Math.floor(num(st));
+    if (row.stock !== null && !(row.stock >= 0 && row.stock <= 99999)) return err("Estoque inválido.");
     if (row.name.length < 2) return err("Informe o nome do produto.");
     if (!(row.price >= 0)) return err("Informe o preço (use 0 para “Sob consulta”).");
     if (row.old_price < 0) return err("Preço antigo inválido.");

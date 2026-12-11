@@ -30,6 +30,30 @@ function openConsult(id) {
   dlg.showModal();
 }
 const priceHtml = (p) => `<div class="pr">${p.price > 0 ? `<b>${money(p.price)}</b>` : '<span class="consult">Sob consulta</span>'}${p.oldPrice > p.price ? `<s>${money(p.oldPrice)}</s>` : ""}</div>`;
+/** Vídeo do produto: YouTube/Shorts (player), arquivo .mp4/.webm, ou link externo (Instagram/TikTok). Só https. */
+function videoInfo(raw) {
+  let u; try { u = new URL(String(raw || "").trim()); } catch { return null; }
+  if (u.protocol !== "https:") return null;
+  const h = u.hostname.replace(/^www\.|^m\./, "");
+  let yt = "";
+  if (h === "youtu.be") yt = u.pathname.slice(1);
+  else if (h === "youtube.com") yt = u.pathname.startsWith("/shorts/") || u.pathname.startsWith("/embed/") ? u.pathname.split("/")[2] : u.searchParams.get("v") || "";
+  if (/^[\w-]{6,15}$/.test(yt)) return { kind: "yt", src: `https://www.youtube-nocookie.com/embed/${yt}?autoplay=1&rel=0&playsinline=1` };
+  if (/\.(mp4|webm)$/i.test(u.pathname)) return { kind: "file", src: u.href };
+  if (/(^|\.)(instagram\.com|tiktok\.com|facebook\.com|fb\.watch)$/.test(h)) return { kind: "link", src: u.href };
+  return null;
+}
+const videoHtml = (p) => {
+  const v = videoInfo(p.video); if (!v) return "";
+  return v.kind === "link"
+    ? `<a class="btn ghost vidlink" href="${esc(v.src)}" target="_blank" rel="noopener">▶ Ver vídeo do produto</a>`
+    : `<div class="vid" data-vid="${v.kind}" data-src="${esc(v.src)}"><button type="button" class="vidgo" data-playvid aria-label="Ver vídeo do produto">▶ Ver vídeo</button></div>`;
+};
+function flashMsg(msg) {
+  let t = document.getElementById("flash");
+  if (!t) { t = document.createElement("div"); t.id = "flash"; t.setAttribute("role", "status"); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add("on"); clearTimeout(flashMsg.t); flashMsg.t = setTimeout(() => t.classList.remove("on"), 2600);
+}
 const selectedSize = {};
 const selectedColor = {};
 
@@ -77,7 +101,9 @@ const sizesOf = (p) => String(p.sizes || "").split(",").map((s) => s.trim()).fil
 const sizesOutOf = (p) => new Set(String(p.sizesOut || "").split(",").map((s) => s.trim()).filter(Boolean));
 /** Só retirada: marcado no produto, na categoria ou na categoria-mãe (ex.: Móveis). */
 const isPickupOnly = (p) => !!p.pickupOnly || [p.cat, byId(p.cat)?.parent].some((id) => id && byId(id)?.pickupOnly);
-const badgesHtml = (p) => [p.isNew && '<span class="tag nova">Novidade</span>', p.lastUnits && '<span class="tag last">Últimas peças</span>', isPickupOnly(p) && '<span class="tag pick">Apenas retirada</span>'].filter(Boolean).join("");
+const discountPct = (p) => (p.price > 0 && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0);
+const stockLeft = (p) => (Number.isInteger(p.stock) && p.stock > 0 && p.stock <= 3 && !p.soldOut ? p.stock : 0);
+const badgesHtml = (p) => [discountPct(p) >= 5 && `<span class="tag off">-${discountPct(p)}%</span>`, stockLeft(p) && `<span class="tag scarce">Restam ${stockLeft(p)}</span>`, p.video && '<span class="tag vid">▶ Vídeo</span>', p.isNew && '<span class="tag nova">Novidade</span>', p.lastUnits && '<span class="tag last">Últimas peças</span>', isPickupOnly(p) && '<span class="tag pick">Apenas retirada</span>'].filter(Boolean).join("");
 let fGender = "", fSize = "";
 const SIZE_ORDER = ["RN", "P", "M", "G", "GG"];
 const sizeRank = (z) => { const i = SIZE_ORDER.indexOf(z.toUpperCase()); return i >= 0 ? i - 100 : parseFloat(z) || 999; };
@@ -91,7 +117,7 @@ function renderFilters() {
 }
 function shareProduct(id) {
   const p = products.find((x) => x.id === id); if (!p) return;
-  const url = `${SITE_URL}#/produto/${p.id}`;
+  const url = `${SITE_URL}p/${encodeURIComponent(p.id)}.html`; // página com pré-visualização (Open Graph) que abre o produto
   const text = `${p.name}${p.price > 0 ? ` – ${money(p.price)}` : ""} | João e Alice Kids`;
   if (navigator.share) navigator.share({ title: p.name, text, url }).catch(() => {});
   else window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, "_blank", "noopener");
@@ -218,6 +244,8 @@ function openProduct(id) {
         ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
         ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ""}
         ${priceHtml(p)}
+        ${stockLeft(p) ? `<p class="scarcetxt">🔥 Restam só ${stockLeft(p)} unidade${stockLeft(p) > 1 ? "s" : ""}!</p>` : ""}
+        ${videoHtml(p)}
         ${colors.length ? `<div class="optlabel">Cor: <b id="colorName">${esc(selectedColor[p.id] || "escolha")}</b></div><div class="colors" role="group" aria-label="Cor">${colors.map((c) => `<button type="button" class="cl${c.hex ? "" : " txt"}" data-color="${esc(c.name)}" aria-pressed="${selectedColor[p.id] === c.name}" title="${esc(c.name)}" aria-label="${esc(c.name)}">${c.hex ? `<i style="background:${esc(c.hex)}"></i>` : `<span>${esc(c.name)}</span>`}</button>`).join("")}</div>` : ""}
         ${sizes.length ? `<div class="optlabel">Tamanho${hasGuide ? ' <button type="button" class="linkbtn guidebtn" data-guide>📏 Guia de medidas</button>' : ""}</div><div class="sizes" role="group" aria-label="Tamanho">${sizes.map((z) => out.has(z) ? `<button class="sz out" disabled aria-label="Tamanho ${esc(z)} esgotado" title="Esgotado">${esc(z)}</button>` : `<button class="sz" data-z="${esc(z)}" aria-pressed="${selectedSize[p.id] === z}">${esc(z)}</button>`).join("")}</div>` : ""}
         <p class="formerr" id="pdErr" role="alert" hidden></p>
@@ -269,6 +297,12 @@ function openProduct(id) {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.id === "pdClose") dlg.close();
+    else if (b.dataset.playvid !== undefined) {
+      const box = b.closest(".vid"), src = box.dataset.src;
+      box.innerHTML = box.dataset.vid === "yt"
+        ? `<iframe src="${esc(src)}" title="Vídeo do produto" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`
+        : `<video src="${esc(src)}" controls playsinline autoplay preload="none"></video>`;
+    }
     else if (b.dataset.guide !== undefined) openGuide(selectedSize[p.id]);
     else if (b.dataset.color) { selectedColor[p.id] = b.dataset.color; $("#pdErr").hidden = true; $("#colorName").textContent = b.dataset.color; dlg.querySelectorAll(".cl").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.color === b.dataset.color))); }
     else if (b.id === "rvOpen") { $("#rvForm").hidden = false; b.hidden = true; $("#rvForm [name=rvnome]").focus(); }
@@ -277,6 +311,8 @@ function openProduct(id) {
     else if (b.id === "pdAdd") {
       if (sizes.length && !selectedSize[p.id]) { $("#pdErr").textContent = "Escolha o tamanho."; $("#pdErr").hidden = false; return; }
       if (colors.length && !selectedColor[p.id]) { $("#pdErr").textContent = "Escolha a cor."; $("#pdErr").hidden = false; return; }
+      const inCart = cart.lines().filter((l) => l.id === p.id).reduce((n, l) => n + l.qty, 0);
+      if (Number.isInteger(p.stock) && inCart + 1 > p.stock) { $("#pdErr").textContent = `Só temos ${p.stock} unidade${p.stock > 1 ? "s" : ""} deste produto.`; $("#pdErr").hidden = false; return; }
       cart.add(p.id, selectedSize[p.id] || "", selectedColor[p.id] || "", 1);
       dlg.close();
       openCart();
@@ -355,7 +391,7 @@ async function init() {
       if (hasSubs && matchMedia("(hover: none)").matches && openMenu !== b.dataset.c) { openMenu = b.dataset.c; renderMenu(); return; }
       selectCat(b.dataset.c);
     } else if (b.dataset.open) openProduct(b.dataset.open);
-    else if (b.dataset.q) { const l = cart.lines().find((x) => x.id === b.dataset.id && x.size === b.dataset.size && (x.color || "") === (b.dataset.color || "")); if (l) cart.setQty(l.id, l.size, l.color, l.qty + Number(b.dataset.q)); }
+    else if (b.dataset.q) { const l = cart.lines().find((x) => x.id === b.dataset.id && x.size === b.dataset.size && (x.color || "") === (b.dataset.color || "")); const pp = products.find((x) => x.id === b.dataset.id); const tot = cart.lines().filter((x) => x.id === b.dataset.id).reduce((n, x) => n + x.qty, 0); if (l && Number(b.dataset.q) > 0 && pp && Number.isInteger(pp.stock) && tot + 1 > pp.stock) flashMsg(`Só temos ${pp.stock} unidade(s) deste produto.`); else if (l) cart.setQty(l.id, l.size, l.color, l.qty + Number(b.dataset.q)); }
     else if (b.dataset.rm) cart.remove(b.dataset.rm, b.dataset.size, b.dataset.color || "");
     else if (b.dataset.fav) toggleFav(b.dataset.fav);
     else if (b.dataset.share) shareProduct(b.dataset.share);

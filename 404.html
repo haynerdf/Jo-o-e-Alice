@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>João e Alice Kids</title><meta name="robots" content="noindex">
+<script>
+  // /p/<id>.html ainda não gerado → abre o produto na loja; qualquer outro endereço → início.
+  var m = location.pathname.match(/\/p\/([\w-]+)\.html$/), base = location.pathname.replace(/\/p\/[^/]*$/, "/").replace(/\/[^/]*$/, "/");
+  if (!/\/p\//.test(location.pathname)) base = "/Jo-o-e-Alice/";
+  location.replace(base + (m ? "#/produto/" + m[1] : ""));
+</script></head><body><p><a href="/Jo-o-e-Alice/">Voltar para a loja</a></p></body></html>
