@@ -136,7 +136,7 @@ function renderTop() {
   const contact = getSellers(s).map(wa).join("");
   const yt = String(s.youtube || "").trim();
   const ytUrl = yt ? (yt.startsWith("https://") ? yt : `https://www.youtube.com/@${encodeURIComponent(yt.replace(/^@/, ""))}`) : "";
-  const ytTxt = yt ? (yt.startsWith("https://") ? (yt.replace(/\/+$/, "").split("/").pop() || "YouTube").replace(/^@?/, "@") : "@" + yt.replace(/^@/, "")) : "";
+  const ytTxt = yt ? (yt.startsWith("https://") ? (() => { const l = yt.replace(/\/+$/, "").split("/").pop() || "YouTube"; try { return decodeURIComponent(l).replace(/^@?/, "@"); } catch { return l; } })() : "@" + yt.replace(/^@/, "")) : "";
   const social = [igUrl && `<p class="ct"><a href="${esc(igUrl)}" target="_blank" rel="noopener" aria-label="Instagram ${esc(igTxt)}">${igIcon()}<span>Instagram <small class="muted">${esc(igTxt)}</small></span></a></p>`,
     ytUrl && `<p class="ct"><a href="${esc(ytUrl)}" target="_blank" rel="noopener" aria-label="YouTube ${esc(ytTxt)}">${ytIcon()}<span>YouTube <small class="muted">${esc(ytTxt)}</small></span></a></p>`].filter(Boolean).join("");
   $("#foot").innerHTML =
