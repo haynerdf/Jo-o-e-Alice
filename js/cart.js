@@ -1,14 +1,15 @@
-// Carrinho: guarda só { id, size, qty } no navegador; nome/preço vêm sempre do catálogo.
+// Carrinho: guarda só { id, size, color, qty } no navegador; nome/preço vêm sempre do catálogo.
 import { STORAGE_KEYS } from "./config.js";
 import { storage } from "./utils.js";
 
 const MAX_QTY = 20;
-let items = storage.get(STORAGE_KEYS.cart, []);
+let items = (storage.get(STORAGE_KEYS.cart, []) || []).map((i) => ({ ...i, color: i.color || "" }));
 const listeners = new Set();
 let catalog = new Map();
 
 const save = () => { storage.set(STORAGE_KEYS.cart, items); listeners.forEach((fn) => fn()); };
-const key = (i) => `${i.id}|${i.size}`;
+const key = (i) => `${i.id}|${i.size}|${i.color || ""}`;
+const kk = (id, size, color) => `${id}|${size}|${color || ""}`;
 
 export const cart = {
   setCatalog(products) {
@@ -18,20 +19,20 @@ export const cart = {
     save();
   },
   subscribe(fn) { listeners.add(fn); },
-  add(id, size, qty = 1) {
-    const found = items.find((i) => key(i) === `${id}|${size}`);
+  add(id, size, color = "", qty = 1) {
+    const found = items.find((i) => key(i) === kk(id, size, color));
     if (found) found.qty = Math.min(found.qty + qty, MAX_QTY);
-    else items.push({ id, size, qty: Math.min(qty, MAX_QTY) });
+    else items.push({ id, size, color, qty: Math.min(qty, MAX_QTY) });
     save();
   },
-  setQty(id, size, qty) {
-    const found = items.find((i) => key(i) === `${id}|${size}`);
+  setQty(id, size, color, qty) {
+    const found = items.find((i) => key(i) === kk(id, size, color));
     if (!found) return;
     if (qty < 1) items = items.filter((i) => i !== found);
     else found.qty = Math.min(qty, MAX_QTY);
     save();
   },
-  remove(id, size) { items = items.filter((i) => key(i) !== `${id}|${size}`); save(); },
+  remove(id, size, color) { items = items.filter((i) => key(i) !== kk(id, size, color)); save(); },
   clear() { items = []; save(); },
 
   /** Linhas completas (com dados do produto) */

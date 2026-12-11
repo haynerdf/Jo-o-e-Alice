@@ -6,9 +6,9 @@ const srv = http.createServer((q,s)=>{ let p = decodeURIComponent(q.url.split('?
   fs.readFile(f,(e,d)=>{ if(e){s.writeHead(404);s.end();return;} s.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'}); s.end(d);});}).listen(8765);
 
 const SB='https://wyfkfqeyrddxuzdftqsu.supabase.co';
-const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',store_photo:'https://example.com/loja.jpg',whats_name:'Ana',whats2_name:'Bruno',whats2_photo:'https://example.com/bruno.png',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
+const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',size_guide:'Tam|Idade|Altura\n2|2 anos|82 a 90\n4|4 anos|97 a 104',store_photo:'https://example.com/loja.jpg',whats_name:'Ana',whats2_name:'Bruno',whats2_photo:'https://example.com/bruno.png',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
 const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null}];
-const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
+const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',colors:'Rosa:#f4a6c0,Azul',emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
  {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''}];
 const calls=[]; const errors=[];
 const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0), sub=99.99*qty;
@@ -28,9 +28,12 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await ctx.route(SB+'/**', async r=>{ const u=r.request().url(), m=r.request().method(); const body=r.request().postData(); const j=body?JSON.parse(body):null;
     const ok=(d,s=200)=>r.fulfill({status:s,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(d)});
     if(m==='OPTIONS') return r.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'}});
+    if(u.includes('/rest/v1/product_ratings')) return ok([{product_id:'p1',avg:4.5,n:2}]);
+    if(u.includes('/rest/v1/reviews')) return ok([{nome:'Maria S.',rating:5,comment:'Lindo!',created_at:'2026-12-01T10:00:00Z'}]);
     if(u.includes('/rest/v1/settings')) return ok(settings); if(u.includes('/rest/v1/categories')) return ok(cats); if(u.includes('/rest/v1/products')) return ok(prods);
     if(u.includes('/functions/v1/shipping-quote')){ calls.push(['quote',j.cep,JSON.stringify(j.items)]); const [s,d]=quote(j); return ok(d,s); }
     if(u.includes('/functions/v1/checkout')){
+      if(j.action==='review'){ calls.push(['review',JSON.stringify(j)]); return ok({ok:true}); }
       if(j.action==='save'){ calls.push(['save_customer',JSON.stringify(j)]); return ok({id:'11111111-1111-1111-1111-111111111111',token:'22222222-2222-2222-2222-222222222222',existing:false}); }
       calls.push(['create_order',JSON.stringify(j)]);
       // o servidor ignora o preço do navegador e usa o da cotação
@@ -71,7 +74,7 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await pg.fill('#pdCep','00000000'); await pg.waitForSelector('#pdShip .formerr'); t('CEP inexistente mostra erro', (await pg.textContent('#pdShip .formerr')).includes('CEP não encontrado'));
   await pg.fill('#pdCep','12345'); await pg.press('#pdCep','Enter'); await pg.waitForSelector('#pdShip .formerr'); t('CEP incompleto mostra erro', (await pg.textContent('#pdShip .formerr')).includes('CEP inválido'));
   await pg.click('#pdAdd'); t('exige tamanho', await pg.isVisible('#pdErr'));
-  await pg.click('.sz[data-z="4"]'); await pg.screenshot({path:'/tmp/jea-shot-s2_produto.png'});
+  await pg.click('.sz[data-z="4"]'); await pg.click('#pdAdd'); t('exige cor', (await pg.textContent('#pdErr')).includes('cor')); await pg.click('.cl[data-color="Rosa"]'); await pg.screenshot({path:'/tmp/jea-shot-s2_produto.png'});
   await pg.click('#pdAdd'); await pg.waitForSelector('#cartDlg[open]');
 
   // Carrinho + frete grátis por valor mínimo
@@ -102,7 +105,7 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await pg.click('#ckSubmit'); await pg.waitForSelector('#okDlg[open]');
   const sc=calls.find(c=>c[0]==='save_customer'), co=calls.find(c=>c[0]==='create_order');
   t('cadastro enviado', !!sc && JSON.parse(sc[1]).payload.nome==='Maria Souza');
-  t('pedido enviado com itens/tamanho/frete', !!co && JSON.parse(co[1]).items[0].qty===3 && JSON.parse(co[1]).items[0].size==='4' && JSON.parse(co[1]).shipping.code==='motoboy');
+  t('pedido enviado com itens/tamanho/frete', !!co && JSON.parse(co[1]).items[0].qty===3 && JSON.parse(co[1]).items[0].size==='4' && JSON.parse(co[1]).items[0].color==='Rosa' && JSON.parse(co[1]).shipping.code==='motoboy');
   const wa=await pg.getAttribute('#okWa','href'); const msg=decodeURIComponent(wa.split('text=')[1]);
   t('WhatsApp abre no número da loja', wa.startsWith('https://wa.me/5563999341818?text='));
   t('mensagem tem pedido, total, entrega e sem CPF', msg.includes('Pedido #1001') && msg.includes('Total: R$') && msg.includes('Entrega:') && !msg.includes('529'), msg.split('\n').slice(0,3).join(' / '));
@@ -116,7 +119,7 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   const pk=await ctx.newPage(); await pk.goto('http://localhost:8765/'); await pk.waitForSelector('.p');
   await pk.evaluate(()=>localStorage.removeItem('jea.customer.v1')); await pk.reload(); await pk.waitForSelector('.p');
   await pk.click('.p [data-open="p1"].btn'); await pk.waitForSelector('#pdCep');
-  await pk.click('.sz[data-z="4"]'); await pk.click('#pdAdd'); await pk.waitForSelector('#cartDlg[open]');
+  await pk.click('.sz[data-z="4"]'); await pk.click('.cl[data-color="Azul"]'); await pk.click('#pdAdd'); await pk.waitForSelector('#cartDlg[open]');
   await pk.fill('#cartCep','77006200'); await pk.waitForSelector('#cartShip .opt:has-text("Retirar")'); await pk.click('#cartShip .opt:has-text("Retirar")');
   await pk.click('#goCheckout'); await pk.waitForSelector('#ckDlg[open]');
   t('retirada: abre já no modo retirada', await pk.isChecked('[name=modo][value=retirada]'));
@@ -134,6 +137,25 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   t('retirada: mensagem do WhatsApp com "Retirada na loja"', pm.includes('Entrega: Retirada na loja') && pm.includes('Ana Paula'));
   t('vendedor Bruno: pedido guarda o vendedor e o WhatsApp vai para o número dele', pj.snapshot.vendedor==='Bruno' && (await pk.getAttribute('#okWa','href')).startsWith('https://wa.me/5563988887777?text=') && (await pk.textContent('#okWa')).includes('Bruno'));
   t('retirada: não guarda token no aparelho', (await pk.evaluate(()=>localStorage.getItem('jea.customer.v1')))===null);
+
+  // Cores, guia de medidas, favoritos e avaliações
+  const cp=await ctx.newPage(); await cp.goto('http://localhost:8765/'); await cp.waitForSelector('.p');
+  t('card mostra a nota média e o total de avaliações', (await cp.textContent('.p .rt')).includes('4,5') && (await cp.textContent('.p .rt')).includes('(2)'));
+  await cp.click('.p [data-fav="p1"]'); t('favoritar marca o coração e guarda no aparelho', (await cp.getAttribute('.p [data-fav="p1"]','aria-pressed'))==='true' && (await cp.evaluate(()=>localStorage.getItem('jea.fav.v1'))).includes('p1') && (await cp.textContent('#favFilter')).includes('(1)'));
+  await cp.click('#favFilter'); t('filtro Favoritos mostra só o favorito', (await cp.locator('.p').count())===1 && (await cp.textContent('#ttl'))==='Meus favoritos');
+  await cp.click('#favFilter'); t('sair do filtro volta todos', (await cp.locator('.p').count())===2);
+  await cp.click('.p [data-open="p1"].btn'); await cp.waitForSelector('#prodDlg[open]');
+  t('produto mostra 2 cores (bolinha e texto)', (await cp.locator('#prodDlg .cl').count())===2 && (await cp.locator('#prodDlg .cl i').count())===1);
+  await cp.click('.sz[data-z="4"]'); await cp.click('[data-guide]'); await cp.waitForSelector('#guideDlg[open]');
+  t('guia de medidas abre com a linha do tamanho escolhido em destaque', (await cp.locator('#guideTable tbody tr').count())===2 && (await cp.textContent('#guideTable tr.hl')).includes('4 anos'));
+  await cp.screenshot({path:'/tmp/jea-shot-s10_guia.png'}); await cp.click('#guideDlg [data-close]');
+  t('avaliações aprovadas aparecem no produto', (await cp.textContent('#rvList')).includes('Maria S.') && (await cp.textContent('#rvList')).includes('Lindo!'));
+  await cp.click('#rvOpen'); await cp.click('#rvSend'); t('avaliar: exige as estrelas', (await cp.textContent('#rvErr')).includes('estrelas'));
+  await cp.click('[data-rate="5"]'); await cp.fill('#rvForm [name=rvnome]','Ana P.'); await cp.fill('#rvForm [name=rvcomment]','Amei');
+  await cp.click('#rvSend'); await cp.waitForSelector('#rvOk:not([hidden])');
+  const rv=JSON.parse(calls.find(c=>c[0]==='review')[1]); t('avaliação enviada para aprovação com nota, nome e comentário', rv.productId==='p1' && rv.rating===5 && rv.nome==='Ana P.' && rv.comment==='Amei');
+  await cp.screenshot({path:'/tmp/jea-shot-s11_produto.png'});
+  t('dados estruturados trazem a nota', JSON.parse(await cp.textContent('#ld-product')).aggregateRating.reviewCount==='2');
   // alternar manualmente para entrega mostra os campos de novo
   await pk.click('#okClose'); await pk.evaluate(()=>{});
 

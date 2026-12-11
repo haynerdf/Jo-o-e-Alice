@@ -14,6 +14,7 @@ const db = {
   products:[{id:'p1',name:'VESTIDO NATAL',ref:'2',price:89.99,old_price:0,cat:'c1',sizes:'2,4',emoji:'',desc:'Lindo',featured:true,active:true,sold_out:false,img:'',weight_kg:0.5,height_cm:6,width_cm:22,length_cm:28},
             {id:'p2',name:'ROUPEIRO',ref:'',price:0,old_price:0,cat:'c2',sizes:'',emoji:'🧸',desc:'',featured:false,active:false,sold_out:false,img:'',weight_kg:45,height_cm:180,width_cm:100,length_cm:50}],
   orders:[{id:1001,customer_id:'u1',customer:{nome:'Maria Souza',whatsapp:'63999341818',email:'m@e.com',endereco:'Rua A',numero:'1',bairro:'Centro',cidade:'Palmas',uf:'TO',cep:'77006016',cpf_mask:'***.***.247-**'},items:[{id:'p1',name:'VESTIDO NATAL',size:'4',qty:2,price:89.99}],subtotal:179.98,shipping:{code:'motoboy',name:'Entrega local (motoboy)'},shipping_price:10,total:189.98,status:'novo',created_at:'2026-12-10T15:00:00Z'}],
+  reviews:[{id:'r1',product_id:'p1',nome:'Maria S.',rating:5,comment:'Lindo!',approved:false,created_at:'2026-12-01T10:00:00Z'},{id:'r2',product_id:'p1',nome:'Joana',rating:2,comment:'',approved:true,created_at:'2026-11-30T10:00:00Z'}],
   customers:[{id:'u1',nome:'Maria Souza',email:'m@e.com',whatsapp:'63999341818',cep:'77006016',endereco:'Rua A',numero:'1',complemento:'',bairro:'Centro',cidade:'Palmas',uf:'TO',cpf_mask:'***.***.247-**',created_at:'2026-12-10T15:00:00Z'}],
 };
 const calls=[]; const errors=[]; let admin=false;
@@ -78,13 +79,13 @@ const calls=[]; const errors=[]; let admin=false;
   await pg.fill('#pq',''); await pg.click('#pNew'); await pg.waitForSelector('#pForm');
   await pg.fill('#pForm [name=name]','CONJUNTO NOVO'); await pg.fill('#pForm [name=price]','-5'); await pg.click('#pSave');
   t('preço negativo bloqueia', (await pg.textContent('#pErr')).includes('preço'));
-  await pg.fill('#pForm [name=price]','79,9'); await pg.selectOption('#pForm [name=cat]','c2'); await pg.fill('#pForm [name=sizes]',' P, M ,G ');
+  await pg.fill('#pForm [name=price]','79,9'); await pg.selectOption('#pForm [name=cat]','c2'); await pg.fill('#pForm [name=sizes]',' P, M ,G '); await pg.fill('#pForm [name=colors]',' Rosa:#f4a6c0 , Azul:xyz, ,Branco ');
   await pg.setInputFiles('#pFile',FOTO); await pg.waitForFunction(()=>!document.querySelector('#pImg').hidden);
   await pg.click('#pSave'); await pg.waitForSelector('#pDlg:not([open])',{state:'attached'});
   const ups=calls.filter(c=>c[0]==='POST'&&c[1].startsWith('/storage/v1/object/produtos/p/')).map(c=>c[1]);
   t('foto: envia JPG + WebP 900 + WebP 480', ups.length===3 && ups.some(x=>x.endsWith('.jpg')) && ups.some(x=>x.endsWith('-900.webp')) && ups.some(x=>x.endsWith('-480.webp')), ups.join(' '));
   const ins=JSON.parse(last('POST',/\/rest\/v1\/products/)[2]);
-  t('produto novo: id, categoria, tamanhos limpos e foto pública', /^p[a-z0-9]+$/.test(ins.id) && ins.cat==='c2' && ins.sizes==='P,M,G' && /\/storage\/v1\/object\/public\/produtos\/p\/.+\.jpg$/.test(ins.img), ins.sizes);
+  t('produto novo: id, categoria, tamanhos limpos e foto pública', /^p[a-z0-9]+$/.test(ins.id) && ins.cat==='c2' && ins.sizes==='P,M,G' && ins.colors==='Rosa:#f4a6c0,Azul,Branco' && /\/storage\/v1\/object\/public\/produtos\/p\/.+\.jpg$/.test(ins.img), ins.sizes);
   t('produto novo aparece na lista', (await pg.textContent('#pane')).includes('CONJUNTO NOVO'));
   await pg.click('[data-edit="p2"]'); await pg.waitForSelector('#pDel'); await pg.click('#pDel'); await pg.waitForSelector('#pDlg:not([open])',{state:'attached'});
   t('excluir produto', !db.products.some(x=>x.id==='p2') && last('DELETE',/products/)!==undefined);
@@ -115,6 +116,14 @@ const calls=[]; const errors=[]; let admin=false;
   await pg.waitForTimeout(400); await pg.waitForSelector('#sForm [name=whats2_name]');
   await pg.fill('#sForm [name=whats2]','123'); await pg.click('#sSave'); t('2º WhatsApp curto é recusado', (await pg.textContent('#sForm .formerr')).includes('2º WhatsApp inválido'));
   await pg.fill('#sForm [name=whats2]','5563988887777');
+
+
+  // Avaliações
+  await pg.click('[data-t=avaliacoes]'); await pg.waitForSelector('[data-ok="r1"]');
+  t('avaliações: lista pendentes com nome do produto', (await pg.textContent('#pane')).includes('Maria S.') && (await pg.textContent('#pane')).includes('VESTIDO NATAL'));
+  await pg.click('[data-ok="r1"]'); await pg.waitForFunction(()=>!document.querySelector('[data-ok="r1"]'));
+  t('aprovar avaliação envia approved=true', db.reviews.find(x=>x.id==='r1').approved===true && JSON.parse(last('PATCH',/reviews/)[2]).approved===true);
+  await pg.click('[data-f=aprovadas]'); await pg.click('[data-del="r2"]'); await pg.waitForFunction(()=>!document.querySelector('[data-del="r2"]')); t('excluir avaliação', !db.reviews.some(x=>x.id==='r2'));
 
   // Frete
   await pg.click('[data-t=frete]'); await pg.waitForSelector('#fForm');

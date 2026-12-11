@@ -1,5 +1,5 @@
 // Ponto de entrada: carrega o catálogo e liga vitrine, produto, carrinho e checkout.
-import { getSettings, getCategories, getProducts } from "./api.js";
+import { getSettings, getCategories, getProducts, getReviews, sendReview } from "./api.js";
 import { $, esc, money, digits, maskCEP, storage } from "./utils.js";
 import { STORAGE_KEYS } from "./config.js";
 import { cart } from "./cart.js";
@@ -30,6 +30,44 @@ function openConsult(id) {
 }
 const priceHtml = (p) => `<div class="pr">${p.price > 0 ? `<b>${money(p.price)}</b>` : '<span class="consult">Sob consulta</span>'}${p.oldPrice > p.price ? `<s>${money(p.oldPrice)}</s>` : ""}</div>`;
 const selectedSize = {};
+const selectedColor = {};
+
+// ---------- Cores, favoritos, estrelas, guia de medidas ----------
+const colorsOf = (p) => String(p.colors || "").split(",").map((c) => c.trim()).filter(Boolean).map((c) => {
+  const [name, hex] = c.split(":").map((x) => x.trim());
+  return { name, hex: /^#[0-9a-fA-F]{3,6}$/.test(hex || "") ? hex : "" };
+});
+let favs = new Set((storage.get(STORAGE_KEYS.fav, []) || []).map(String));
+let showFav = false;
+const saveFavs = () => storage.set(STORAGE_KEYS.fav, [...favs]);
+const heartSvg = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 5 6 5c2 0 3.4 1.1 4.2 2.4h.1C11.1 6.1 12.5 5 14.5 5c3.3 0 5.1 3.4 3.6 6.8C19.5 16.4 12 21 12 21z" transform="translate(0 -.5)"/></svg>';
+const favBtn = (id, cls = "") => `<button type="button" class="fav ${cls}${favs.has(id) ? " on" : ""}" data-fav="${esc(id)}" aria-pressed="${favs.has(id)}" aria-label="${favs.has(id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}">${heartSvg}</button>`;
+function toggleFav(id) {
+  favs.has(id) ? favs.delete(id) : favs.add(id);
+  saveFavs();
+  document.querySelectorAll(`[data-fav="${CSS.escape(id)}"]`).forEach((b) => { const on = favs.has(id); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.setAttribute("aria-label", on ? "Remover dos favoritos" : "Adicionar aos favoritos"); });
+  renderFavCount();
+  if (showFav) renderGrid();
+}
+function renderFavCount() {
+  const n = [...favs].filter((id) => products.some((p) => p.id === id)).length;
+  const b = $("#favFilter");
+  b.innerHTML = `${heartSvg}<span>Favoritos${n ? ` (${n})` : ""}</span>`;
+  b.setAttribute("aria-pressed", String(showFav));
+  b.classList.toggle("on", showFav);
+}
+const starsTxt = (v) => String(v).replace(".", ",");
+const ratingHtml = (p) => p.ratingN > 0 ? `<div class="rt" aria-label="Nota ${starsTxt(p.rating)} de 5, ${p.ratingN} ${p.ratingN === 1 ? "avaliação" : "avaliações"}"><span class="st" aria-hidden="true">★</span> <b>${starsTxt(p.rating)}</b> <small>(${p.ratingN})</small></div>` : "";
+const starRow = (n) => `<span class="stars" aria-hidden="true">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>`;
+
+/** Guia de medidas: 1ª linha = títulos; colunas separadas por "|". */
+const guideRows = () => String(settings.size_guide || "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.split("|").map((c) => c.trim()));
+function openGuide(size) {
+  const rows = guideRows(); if (rows.length < 2) return;
+  const [head, ...body] = rows;
+  $("#guideTable").innerHTML = `<thead><tr>${head.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r) => `<tr${size && r[0] === size ? ' class="hl"' : ""}>${r.map((c, i) => i === 0 ? `<th scope="row">${esc(c)}</th>` : `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>`;
+  $("#guideDlg").showModal();
+}
 
 const byId = (id) => cats.find((c) => c.id === id);
 const sizesOf = (p) => String(p.sizes || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -83,6 +121,7 @@ function renderMenu() {
 }
 
 function selectCat(id) {
+  showFav = false;
   activeCat = id || null;
   openMenu = null;
   $("#mnav").hidden = true;
@@ -96,12 +135,14 @@ function selectCat(id) {
 // ---------- Vitrine ----------
 function renderGrid() {
   const t = $("#q").value.trim().toLowerCase();
-  const list = products.filter((p) => inCat(p) && (!t || `${p.name} ${p.ref} ${p.desc || ""}`.toLowerCase().includes(t)));
+  const list = products.filter((p) => (showFav ? favs.has(p.id) : inCat(p)) && (!t || `${p.name} ${p.ref} ${p.desc || ""}`.toLowerCase().includes(t)));
   const c = byId(activeCat);
-  $("#ttl").textContent = c ? c.name : "Todos os produtos";
+  $("#ttl").textContent = showFav ? "Meus favoritos" : c ? c.name : "Todos os produtos";
+  renderFavCount();
   $("#num").textContent = `${list.length} ${list.length === 1 ? "produto" : "produtos"}`;
   $("#grid").innerHTML = list.length
     ? list.map((p, i) => `<article class="p">
+        ${favBtn(p.id)}
         <button class="ph${i % 2 ? " b" : ""}" data-open="${esc(p.id)}" aria-label="Ver ${esc(p.name)}">
           ${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:980px) 25vw, (min-width:700px) 33vw, 50vw", priority: i === 0, eager: i < 2 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}
           ${p.featured ? '<span class="badge">Destaque</span>' : ""}${p.soldOut ? '<span class="sold">Esgotado</span>' : ""}
@@ -109,12 +150,13 @@ function renderGrid() {
         <div class="in">
           <h3 class="nm"><button class="linkbtn" data-open="${esc(p.id)}">${esc(p.name)}</button></h3>
           ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
+          ${ratingHtml(p)}
           ${priceHtml(p)}
           ${p.price > 0 || p.soldOut
             ? `<button class="btn" data-open="${esc(p.id)}"${p.soldOut ? " disabled" : ""}>Comprar</button>`
             : `${consultBtn(p, "Consultar")}`}
         </div></article>`).join("")
-    : '<div class="empty">Nenhum produto encontrado. Limpe a busca ou escolha outra categoria.</div>';
+    : `<div class="empty">${showFav ? "Você ainda não favoritou nenhum produto. Toque no ♥ de um produto para guardá-lo aqui." : "Nenhum produto encontrado. Limpe a busca ou escolha outra categoria."}</div>`;
 }
 
 // ---------- Página do produto + frete ----------
@@ -124,17 +166,22 @@ function openProduct(id) {
   if (!p) return;
   const sizes = sizesOf(p);
   if (sizes.length === 1) selectedSize[p.id] = sizes[0];
+  const colors = colorsOf(p);
+  if (colors.length === 1) selectedColor[p.id] = colors[0].name;
+  const hasGuide = sizes.length > 0 && guideRows().length >= 2;
   const dlg = $("#prodDlg");
   dlg.innerHTML = `
     <button class="xbtn" id="pdClose" aria-label="Fechar">✕</button>
     <div class="pdgrid">
       <div class="pdimg">${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:760px) 430px, 96vw", eager: true, w: 900, h: 1200 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}</div>
       <div class="pdinfo">
-        <h3>${esc(p.name)}</h3>
+        <div class="pdhead"><h3>${esc(p.name)}</h3>${favBtn(p.id, "inline")}</div>
+        ${ratingHtml(p)}
         ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
         ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ""}
         ${priceHtml(p)}
-        ${sizes.length ? `<div class="sizes" role="group" aria-label="Tamanho">${sizes.map((z) => `<button class="sz" data-z="${esc(z)}" aria-pressed="${selectedSize[p.id] === z}">${esc(z)}</button>`).join("")}</div>` : ""}
+        ${colors.length ? `<div class="optlabel">Cor: <b id="colorName">${esc(selectedColor[p.id] || "escolha")}</b></div><div class="colors" role="group" aria-label="Cor">${colors.map((c) => `<button type="button" class="cl${c.hex ? "" : " txt"}" data-color="${esc(c.name)}" aria-pressed="${selectedColor[p.id] === c.name}" title="${esc(c.name)}" aria-label="${esc(c.name)}">${c.hex ? `<i style="background:${esc(c.hex)}"></i>` : `<span>${esc(c.name)}</span>`}</button>`).join("")}</div>` : ""}
+        ${sizes.length ? `<div class="optlabel">Tamanho${hasGuide ? ' <button type="button" class="linkbtn guidebtn" data-guide>📏 Guia de medidas</button>' : ""}</div><div class="sizes" role="group" aria-label="Tamanho">${sizes.map((z) => `<button class="sz" data-z="${esc(z)}" aria-pressed="${selectedSize[p.id] === z}">${esc(z)}</button>`).join("")}</div>` : ""}
         <p class="formerr" id="pdErr" role="alert" hidden></p>
         ${p.price > 0 || p.soldOut
           ? `<button class="btn" id="pdAdd"${p.soldOut ? " disabled" : ""}>${p.soldOut ? "Esgotado" : "Adicionar ao pedido"}</button>`
@@ -143,6 +190,16 @@ function openProduct(id) {
           <form class="cepform" id="pdCepForm" novalidate><input id="pdCep" inputmode="numeric" placeholder="00000-000" maxlength="9" aria-label="CEP de entrega"><button class="btn alt" type="submit">Calcular</button></form>
           <a class="cephelp" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
           <div id="pdShip" class="shipres"></div></section>
+        <section class="reviews" aria-labelledby="rvTitle"><h4 id="rvTitle">Avaliações</h4><div id="rvList" class="rvlist"><p class="muted">Carregando…</p></div>
+          <button type="button" class="btn ghost sm" id="rvOpen">Avaliar este produto</button>
+          <form id="rvForm" class="rvform" novalidate hidden>
+            <div class="rvstars" role="radiogroup" aria-label="Sua nota">${[1, 2, 3, 4, 5].map((n) => `<button type="button" role="radio" aria-checked="false" aria-label="${n} ${n === 1 ? "estrela" : "estrelas"}" data-rate="${n}">★</button>`).join("")}</div>
+            <label class="f">Seu nome<input name="rvnome" maxlength="40" autocomplete="given-name" placeholder="Ex.: Maria S."></label>
+            <label class="f">Comentário (opcional)<textarea name="rvcomment" maxlength="500" rows="3"></textarea></label>
+            <p class="formerr" id="rvErr" role="alert" hidden></p>
+            <p class="okmsg" id="rvOk" role="status" hidden>Obrigado! Sua avaliação aparece aqui assim que a loja aprovar.</p>
+            <button class="btn" type="submit" id="rvSend">Enviar avaliação</button>
+          </form></section>
       </div>
     </div>`;
   const item = () => [{ id: p.id, qty: 1 }];
@@ -152,14 +209,34 @@ function openProduct(id) {
   const saved = storage.get(STORAGE_KEYS.cep, "");
   if (saved) { $("#pdCep").value = maskCEP(saved); if (p.price > 0) shipping.calculate(saved, item()); } else shipping.reset();
 
+  let rate = 0;
+  getReviews(p.id).then((rs) => {
+    if (!Array.isArray(rs)) rs = [];
+    $("#rvList").innerHTML = rs.length ? rs.map((r) => `<article class="rv"><div>${starRow(r.rating)} <b>${esc(r.nome)}</b> <small class="muted">${new Date(r.created_at).toLocaleDateString("pt-BR")}</small></div>${r.comment ? `<p>${esc(r.comment)}</p>` : ""}</article>`).join("") : '<p class="muted">Ainda não há avaliações. Seja o primeiro!</p>';
+  }).catch(() => { const l = $("#rvList"); if (l) l.innerHTML = ""; });
+  $("#rvForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const err = (m) => { const x = $("#rvErr"); x.textContent = m; x.hidden = !m; };
+    const nome = e.target.elements.rvnome.value.trim();
+    if (!rate) return err("Toque nas estrelas para dar sua nota.");
+    if (nome.length < 2) return err("Informe seu nome.");
+    err(""); $("#rvSend").disabled = true;
+    try { await sendReview({ productId: p.id, nome, rating: rate, comment: e.target.elements.rvcomment.value.trim() }); $("#rvOk").hidden = false; $("#rvSend").hidden = true; e.target.querySelectorAll("input,textarea,[data-rate]").forEach((x) => (x.disabled = true)); }
+    catch (x) { err(x.message); $("#rvSend").disabled = false; }
+  };
   dlg.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     if (b.id === "pdClose") dlg.close();
+    else if (b.dataset.guide !== undefined) openGuide(selectedSize[p.id]);
+    else if (b.dataset.color) { selectedColor[p.id] = b.dataset.color; $("#pdErr").hidden = true; $("#colorName").textContent = b.dataset.color; dlg.querySelectorAll(".cl").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.color === b.dataset.color))); }
+    else if (b.id === "rvOpen") { $("#rvForm").hidden = false; b.hidden = true; $("#rvForm [name=rvnome]").focus(); }
+    else if (b.dataset.rate) { rate = Number(b.dataset.rate); dlg.querySelectorAll("[data-rate]").forEach((x) => { const on = Number(x.dataset.rate) <= rate; x.classList.toggle("on", on); x.setAttribute("aria-checked", String(Number(x.dataset.rate) === rate)); }); $("#rvErr").hidden = true; }
     else if (b.dataset.z) { selectedSize[p.id] = b.dataset.z; $("#pdErr").hidden = true; dlg.querySelectorAll(".sz").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.z === b.dataset.z))); }
     else if (b.id === "pdAdd") {
       if (sizes.length && !selectedSize[p.id]) { $("#pdErr").textContent = "Escolha o tamanho."; $("#pdErr").hidden = false; return; }
-      cart.add(p.id, selectedSize[p.id] || "", 1);
+      if (colors.length && !selectedColor[p.id]) { $("#pdErr").textContent = "Escolha a cor."; $("#pdErr").hidden = false; return; }
+      cart.add(p.id, selectedSize[p.id] || "", selectedColor[p.id] || "", 1);
       dlg.close();
       openCart();
     }
@@ -175,9 +252,9 @@ function renderCart() {
   $("#tot").textContent = money(cart.subtotal());
   const lines = cart.lines();
   $("#cartLines").innerHTML = lines.length
-    ? lines.map((l) => `<div class="line"><div><b>${esc(l.product.name)}</b>${l.size ? `<small> · tam. ${esc(l.size)}</small>` : ""}<br><small>${money(l.product.price)}</small></div>
-        <div class="qty"><button data-q="-1" data-id="${esc(l.id)}" data-size="${esc(l.size)}" aria-label="Menos uma unidade">−</button><span>${l.qty}</span><button data-q="1" data-id="${esc(l.id)}" data-size="${esc(l.size)}" aria-label="Mais uma unidade">+</button></div>
-        <button class="lk" data-rm="${esc(l.id)}" data-size="${esc(l.size)}">Remover</button></div>`).join("")
+    ? lines.map((l) => `<div class="line"><div><b>${esc(l.product.name)}</b>${l.size ? `<small> · tam. ${esc(l.size)}</small>` : ""}${l.color ? `<small> · cor ${esc(l.color)}</small>` : ""}<br><small>${money(l.product.price)}</small></div>
+        <div class="qty"><button data-q="-1" data-id="${esc(l.id)}" data-size="${esc(l.size)}" data-color="${esc(l.color)}" aria-label="Menos uma unidade">−</button><span>${l.qty}</span><button data-q="1" data-id="${esc(l.id)}" data-size="${esc(l.size)}" data-color="${esc(l.color)}" aria-label="Mais uma unidade">+</button></div>
+        <button class="lk" data-rm="${esc(l.id)}" data-size="${esc(l.size)}" data-color="${esc(l.color)}">Remover</button></div>`).join("")
     : '<p class="muted">Seu pedido está vazio. Escolha um produto e toque em Comprar.</p>';
   renderTotals();
 }
@@ -232,8 +309,10 @@ async function init() {
       if (hasSubs && matchMedia("(hover: none)").matches && openMenu !== b.dataset.c) { openMenu = b.dataset.c; renderMenu(); return; }
       selectCat(b.dataset.c);
     } else if (b.dataset.open) openProduct(b.dataset.open);
-    else if (b.dataset.q) { const l = cart.lines().find((x) => x.id === b.dataset.id && x.size === b.dataset.size); if (l) cart.setQty(l.id, l.size, l.qty + Number(b.dataset.q)); }
-    else if (b.dataset.rm) cart.remove(b.dataset.rm, b.dataset.size);
+    else if (b.dataset.q) { const l = cart.lines().find((x) => x.id === b.dataset.id && x.size === b.dataset.size && (x.color || "") === (b.dataset.color || "")); if (l) cart.setQty(l.id, l.size, l.color, l.qty + Number(b.dataset.q)); }
+    else if (b.dataset.rm) cart.remove(b.dataset.rm, b.dataset.size, b.dataset.color || "");
+    else if (b.dataset.fav) toggleFav(b.dataset.fav);
+    else if (b.id === "favFilter") { showFav = !showFav; activeCat = showFav ? null : activeCat; renderMenu(); renderGrid(); if (showFav) $("#ttl").scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
 
   // 1) Mostra a última vitrine salva (abre na hora); 2) busca a versão atual e atualiza só se mudou.

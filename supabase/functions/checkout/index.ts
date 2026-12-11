@@ -1,6 +1,7 @@
 // Cadastro de cliente e criação de pedido — João e Alice Kids
 // POST { action: "save",  payload, token? }                      -> { id, token, existing }
 // POST { action: "order", customerId, snapshot, items, shipping } -> { id, subtotal, shipping, total, items }
+// POST { action: "review", productId, nome, rating, comment }     -> { ok }  (fica pendente até a loja aprovar)
 //
 // Diferença para chamar o banco direto do navegador:
 //  1) o valor do frete NUNCA vem do navegador: é recotado aqui (função shipping-quote);
@@ -18,7 +19,7 @@ const out = (b: unknown, s = 200) =>
   new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const LIMITS = { save: { max: 15, window: "10 minutes" }, order: { max: 6, window: "10 minutes" } } as const;
+const LIMITS = { save: { max: 15, window: "10 minutes" }, order: { max: 6, window: "10 minutes" }, review: { max: 4, window: "1 hour" } } as const;
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -33,9 +34,9 @@ Deno.serve(async (req) => {
   const ip = (req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0] ?? "desconhecido").trim();
 
   const action = body?.action;
-  if (action !== "save" && action !== "order") return out({ error: "Ação inválida" }, 400);
+  if (action !== "save" && action !== "order" && action !== "review") return out({ error: "Ação inválida" }, 400);
 
-  const lim = LIMITS[action as "save" | "order"];
+  const lim = LIMITS[action as "save" | "order" | "review"];
   const { data: allowed, error: limErr } = await db.rpc("rate_hit", { p_key: `${action}:${ip}`, p_max: lim.max, p_window: lim.window });
   if (limErr) { console.error("rate_hit", limErr.message); return out({ error: "Não foi possível processar agora. Tente novamente." }, 500); }
   if (!allowed) return out({ error: "Muitas tentativas. Aguarde alguns minutos e tente de novo." }, 429);
@@ -48,6 +49,19 @@ Deno.serve(async (req) => {
       const { data, error } = await db.rpc("save_customer", { p: body.payload, p_token: token });
       if (error) return out({ error: error.message }, 422);
       return out(data);
+    }
+
+    // ---------- Avaliação (entra como "pendente"; só aparece depois que a loja aprova) ----------
+    if (action === "review") {
+      const nome = String(body.nome ?? "").trim().replace(/\s+/g, " ");
+      const comment = String(body.comment ?? "").trim().slice(0, 500);
+      const rating = Number(body.rating);
+      if (typeof body.productId !== "string" || !body.productId) return out({ error: "Produto inválido" }, 422);
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) return out({ error: "Escolha de 1 a 5 estrelas." }, 422);
+      if (nome.length < 2 || nome.length > 40) return out({ error: "Informe seu nome (até 40 letras)." }, 422);
+      const { error } = await db.from("reviews").insert({ product_id: body.productId, nome, rating, comment, approved: false });
+      if (error) return out({ error: error.code === "23503" ? "Produto não encontrado" : "Não foi possível enviar agora." }, 422);
+      return out({ ok: true });
     }
 
     // ---------- Pedido ----------

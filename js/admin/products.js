@@ -37,7 +37,7 @@ function draw() {
 function open(p) {
   pending = null;
   const n = !p;
-  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
+  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", colors: "", emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
   dlg.innerHTML = `<h3>${n ? "Novo produto" : "Editar produto"}</h3>
   <form id="pForm" class="form" novalidate>
     ${field("Nome", "name", p.name, "w required")}
@@ -46,6 +46,7 @@ function open(p) {
     ${field("Preço (R$)", "price", p.price === "" ? "" : Number(p.price).toFixed(2).replace(".", ","), 'inputmode="decimal"', "<small>Deixe 0 para mostrar “Sob consulta”.</small>")}
     ${field("Preço antigo (R$)", "old_price", Number(p.old_price) > 0 ? Number(p.old_price).toFixed(2).replace(".", ",") : "", 'inputmode="decimal"', "<small>Opcional: aparece riscado.</small>")}
     ${field("Tamanhos", "sizes", p.sizes, "w", "<small>Separe por vírgula. Ex.: P,M,G ou 2,4,6,8</small>")}
+    ${field("Cores", "colors", p.colors, "w", "<small>Opcional. Separe por vírgula. Ex.: Rosa, Azul, Branco. Para mostrar a bolinha colorida: Rosa:#f4a6c0, Azul:#7ec8e3</small>")}
     <label class="f w">Descrição<textarea name="desc">${esc(p.desc)}</textarea></label>
     <div class="w"><div class="imgbox"><img id="pImg" alt="" ${p.img ? `src="${esc(thumbUrl(p))}"` : "hidden"}>
       <label class="f" style="flex:1">Foto<input type="file" id="pFile" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG ou WEBP. O painel reduz e otimiza sozinho.</small></label></div></div>
@@ -81,6 +82,7 @@ function open(p) {
     const f = form.elements, g = (k) => f[k].value;
     const row = {
       name: g("name").trim(), ref: g("ref").trim(), cat: g("cat") || null, sizes: g("sizes").split(",").map((s) => s.trim()).filter(Boolean).join(","),
+      colors: g("colors").split(",").map((c) => { const [n, h] = c.split(":").map((x) => x.trim()); return n ? (h && /^#[0-9a-fA-F]{3,6}$/.test(h) ? `${n}:${h}` : n) : ""; }).filter(Boolean).join(","),
       desc: g("desc").trim(), price: num(g("price")), old_price: num(g("old_price")) || 0,
       weight_kg: num(g("weight_kg")), length_cm: num(g("length_cm")), width_cm: num(g("width_cm")), height_cm: num(g("height_cm")),
       active: f.active.checked, featured: f.featured.checked, sold_out: f.sold_out.checked,

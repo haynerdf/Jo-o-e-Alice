@@ -57,7 +57,7 @@
 <section class="hero"><div class="wrap"><h1 id="hTitle">A Maior e Melhor Loja de Enxoval de Bebê, Roupa Infantil e Móveis do Tocantins</h1><p id="hText">Conjuntos, vestidos, bermudas e calças para os pequenos. Escolha o tamanho e faça o pedido pelo WhatsApp.</p></div></section>
 
 <div class="wrap">
-  <div class="bar"><h2 id="ttl">Todos os produtos</h2><span class="count" id="num"></span></div>
+  <div class="bar"><h2 id="ttl">Todos os produtos</h2><span class="count" id="num"></span><button type="button" class="favfilter" id="favFilter" aria-pressed="false"></button></div>
   <main class="grid" id="grid" aria-live="polite">
     <noscript><div class="empty">Para ver os produtos, ative o JavaScript do navegador ou chame a gente no WhatsApp: (63) 99934-1818.</div></noscript>
   </main>
@@ -135,6 +135,14 @@
       <button class="btn" id="ckSubmit" type="submit">Enviar pedido pelo WhatsApp</button>
     </div>
   </form>
+</dialog>
+
+<!-- Guia de medidas -->
+<dialog id="guideDlg" aria-label="Guia de medidas">
+  <button class="xbtn xs" type="button" data-close aria-label="Fechar e voltar à loja">✕</button>
+  <h3>Guia de medidas</h3>
+  <div class="tscroll"><table id="guideTable" class="gtable"></table></div>
+  <p class="hint small">Medidas de referência: pode haver pequena variação entre modelos. Em caso de dúvida, fale com a gente no WhatsApp.</p>
 </dialog>
 
 <!-- Sob consulta: escolher quem passa o preço -->

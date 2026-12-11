@@ -28,6 +28,8 @@ export async function renderStore(el) {
     ${seller(1, "Vendedor 1 (WhatsApp principal)", s)}
     ${seller(2, "Vendedor 2 (opcional)", s)}
     ${field("Instagram", "instagram", s.instagram, "", "<small>Ex.: @joaoealicekids</small>")}
+    <label class="f w">Guia de medidas (aparece nos produtos com tamanho)<textarea name="size_guide" rows="8" placeholder="Tam | Idade | Altura&#10;P | 3 a 6 meses | 56 a 64 cm">${esc(s.size_guide)}</textarea>
+      <small>Uma linha por tamanho, colunas separadas por | . A 1ª linha é o título. Deixe vazio para não mostrar o guia. <button type="button" class="linkbtn" id="sGuideEx">Usar modelo de exemplo</button> (confira as medidas com a sua tabela de fornecedor antes de salvar).</small></label>
     ${field("Horário de atendimento", "hours", s.hours, "w")}
     ${field("Endereço", "address", s.address, "w")}
     <fieldset class="w" style="border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px"><legend>Foto da loja (aparece junto do endereço)</legend>
@@ -44,6 +46,11 @@ export async function renderStore(el) {
     try { msg(el, ""); avatars[n] = await processAvatar(f); const im = $(`#sImg${n}`, el); im.src = URL.createObjectURL(avatars[n]); im.hidden = false; }
     catch (x) { delete avatars[n]; e.target.value = ""; msg(el, x.message); }
   };
+  $("#sGuideEx", el).onclick = () => {
+    const ta = $("#sForm [name=size_guide]", el);
+    if (ta.value.trim() && !confirm("Substituir o guia atual pelo modelo de exemplo?")) return;
+    ta.value = "Tam | Idade | Altura (cm) | Peito (cm) | Cintura (cm)\nP | 3 a 6 meses | 56 a 64 | 41 | 40\nM | 6 a 9 meses | 64 a 70 | 43 | 42\nG | 9 a 12 meses | 70 a 76 | 45 | 44\n1 | 1 ano | 76 a 82 | 47 | 46\n2 | 2 anos | 82 a 90 | 50 | 48\n3 | 3 anos | 90 a 97 | 52 | 50\n4 | 4 anos | 97 a 104 | 54 | 51";
+  };
   let storeImg = null;
   $("#sStoreFile", el).onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
@@ -53,7 +60,7 @@ export async function renderStore(el) {
   $("#sForm", el).onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target.elements;
-    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "whats_name", "whats2_name", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
+    const row = Object.fromEntries(["name", "notice", "banner_title", "banner_text", "whats", "whats2", "whats_name", "whats2_name", "size_guide", "instagram", "hours", "address", "maps_url"].map((k) => [k, f[k].value.trim()]));
     row.whats = digits(row.whats);
     row.whats2 = digits(row.whats2);
     if (row.whats2 && !/^\d{12,13}$/.test(row.whats2)) return msg(el, "2º WhatsApp inválido. Use 55 + DDD + número (12 ou 13 dígitos).");

@@ -187,7 +187,7 @@ async function onSubmit(e) {
     const order = await createOrder({
       customerId: res.id,
       snapshot: { ...payload, vendedor: chosenSeller()?.name ?? "", cpf: digits(payload.cpf), whatsapp: digits(payload.whatsapp), cep: digits(payload.cep) },
-      items: cart.lines().map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
+      items: cart.lines().map((l) => ({ id: l.id, size: l.size, color: l.color, qty: l.qty })),
       shipping: (({ code, name, price, days }) => ({ code, name, price, days, cep: digits(payload.cep) }))(shipping.state.selected),
     });
     const msg = buildWhatsAppMessage(order, payload, shipping.state.selected);
@@ -210,7 +210,7 @@ async function sendPickup(payload) {
   const order = await createOrder({
     customerId: null,
     snapshot: { nome: c.nome, whatsapp: digits(payload.whatsapp), vendedor: seller?.name ?? "" },
-    items: cart.lines().map((l) => ({ id: l.id, size: l.size, qty: l.qty })),
+    items: cart.lines().map((l) => ({ id: l.id, size: l.size, color: l.color, qty: l.qty })),
     shipping: { ...ship, cep: "" },
   });
   const msg = buildWhatsAppMessage(order, c, ship);
@@ -220,7 +220,7 @@ async function sendPickup(payload) {
 }
 
 function buildWhatsAppMessage(order, c, ship) {
-  const lines = order.items.map((i) => `• ${i.name} (ref ${i.ref || "-"})${i.size ? `, tam. ${i.size}` : ""} – ${i.qty}x ${money(i.price)}`);
+  const lines = order.items.map((i) => `• ${i.name} (ref ${i.ref || "-"})${i.size ? `, tam. ${i.size}` : ""}${i.color ? `, cor ${i.color}` : ""} – ${i.qty}x ${money(i.price)}`);
   const entrega = ship.code === "retirada"
     ? "Retirada na loja"
     : `${c.endereco}, ${c.numero}${c.complemento ? ` (${c.complemento})` : ""} – ${c.bairro}, ${c.cidade}/${c.uf} – CEP ${maskCEP(c.cep)}`;

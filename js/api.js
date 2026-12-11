@@ -35,10 +35,22 @@ export const getSettings = () =>
 export const getCategories = () =>
   request('/rest/v1/categories?select=id,name,emoji,order,parent&order=order.asc');
 
-export const getProducts = () =>
-  request(
-    "/rest/v1/products?active=eq.true&select=id,name,ref,price,oldPrice:old_price,cat,sizes,emoji,desc,featured,soldOut:sold_out,img&order=featured.desc,name.asc",
-  );
+export async function getProducts() {
+  const [list, ratings] = await Promise.all([
+    request("/rest/v1/products?active=eq.true&select=id,name,ref,price,oldPrice:old_price,cat,sizes,colors,emoji,desc,featured,soldOut:sold_out,img&order=featured.desc,name.asc"),
+    request("/rest/v1/product_ratings?select=product_id,avg,n").catch(() => []), // sem avaliações não impede a vitrine
+  ]);
+  const byP = new Map((Array.isArray(ratings) ? ratings : []).map((r) => [r.product_id, r]));
+  return list.map((p) => { const r = byP.get(p.id); return r ? { ...p, rating: Number(r.avg), ratingN: r.n } : p; });
+}
+
+/** Avaliações já aprovadas de um produto. */
+export const getReviews = (id) =>
+  request(`/rest/v1/reviews?product_id=eq.${encodeURIComponent(id)}&select=nome,rating,comment,created_at&order=created_at.desc&limit=20`);
+
+/** Envia avaliação: fica pendente até a loja aprovar. */
+export const sendReview = ({ productId, nome, rating, comment }) =>
+  checkout({ action: "review", productId, nome, rating, comment });
 
 // ---------- Cliente e pedido ----------
 // Cadastro e pedido passam pela Edge Function "checkout": ela recalcula o frete no servidor

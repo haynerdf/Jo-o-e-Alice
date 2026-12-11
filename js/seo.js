@@ -29,6 +29,7 @@ export function showProduct(p, storeName) {
       availability: p.soldOut ? "https://schema.org/OutOfStock" : "https://schema.org/InStock", url: data.url,
     };
   }
+  if (p.ratingN > 0) data.aggregateRating = { "@type": "AggregateRating", ratingValue: String(p.rating), reviewCount: String(p.ratingN) };
   ldNode().textContent = JSON.stringify(data);
 }
 
