@@ -6,7 +6,7 @@ const srv = http.createServer((q,s)=>{ let p = decodeURIComponent(q.url.split('?
   fs.readFile(f,(e,d)=>{ if(e){s.writeHead(404);s.end();return;} s.writeHead(200,{'Content-Type':mime[path.extname(f)]||'application/octet-stream'}); s.end(d);});}).listen(8765);
 
 const SB='https://wyfkfqeyrddxuzdftqsu.supabase.co';
-const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',size_guide:'Tam|Idade|Altura\n2|2 anos|82 a 90\n4|4 anos|97 a 104',store_photo:'https://example.com/loja.jpg',whats_name:'Ana',whats2_name:'Bruno',whats2_photo:'https://example.com/bruno.png',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
+const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',size_guide:'Tam|Idade|Altura\n2|2 anos|82 a 90\n4|4 anos|97 a 104',store_photo:'https://haynerdf.github.io/Jo-o-e-Alice/assets/loja.jpg',whats_name:'Ana',whats2_name:'Bruno',whats2_photo:'https://example.com/bruno.png',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
 const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null,pickupOnly:true}];
 const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',colors:'Rosa:#f4a6c0,Azul',gender:'menina',sizesOut:'8',isNew:true,emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
  {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''},
@@ -162,10 +162,7 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   const fx=await ctx.newPage(); await fx.goto('http://localhost:8765/'); await fx.waitForSelector('#grid .p');
   t('selo "Novidade" e "Apenas retirada" nos cards', (await fx.textContent('#grid .p:nth-child(1) .tags')).includes('Novidade') && (await fx.textContent('#grid .p:nth-child(3) .tags')).includes('Apenas retirada'));
   t('"Mais desejados" mostra os destaques', !(await fx.locator('#hot').isHidden()) && (await fx.locator('#hotGrid .p').count())===2);
-  t('filtro por gênero e por tamanho existem', (await fx.locator('#filters [data-g="menina"]').count())===1 && (await fx.locator('#filters [data-s="4"]').count())===1);
-  await fx.click('#filters [data-g="menina"]'); t('filtrar Menina mostra só 1 produto e esconde "Mais desejados"', (await fx.locator('#grid .p').count())===1 && await fx.locator('#hot').isHidden());
-  await fx.click('#filters [data-g="menina"]'); await fx.click('#filters [data-s="8"]'); t('tamanho esgotado (8) não aparece no filtro de tamanho', (await fx.locator('#grid .p').count())===0);
-  await fx.click('#filters [data-s="8"]');
+  t('filtros de idade/tamanho foram removidos', (await fx.locator('#filters, [data-g], [data-s]').count())===0);
   await fx.click('#grid .p [data-open="p1"].btn'); await fx.waitForSelector('#prodDlg[open]');
   t('tamanho esgotado fica riscado e desabilitado', (await fx.locator('#prodDlg .sz.out').count())===1 && await fx.locator('#prodDlg .sz.out').isDisabled());
   await fx.click('#pdClose');

@@ -104,15 +104,7 @@ const isPickupOnly = (p) => !!p.pickupOnly || [p.cat, byId(p.cat)?.parent].some(
 const discountPct = (p) => (p.price > 0 && p.oldPrice > p.price ? Math.round((1 - p.price / p.oldPrice) * 100) : 0);
 const stockLeft = (p) => (Number.isInteger(p.stock) && p.stock > 0 && p.stock <= 3 && !p.soldOut ? p.stock : 0);
 const badgesHtml = (p) => [discountPct(p) >= 5 && `<span class="tag off">-${discountPct(p)}%</span>`, stockLeft(p) && `<span class="tag scarce">Restam ${stockLeft(p)}</span>`, p.video && '<span class="tag vid">▶ Vídeo</span>', p.isNew && '<span class="tag nova">Novidade</span>', p.lastUnits && '<span class="tag last">Últimas peças</span>', isPickupOnly(p) && '<span class="tag pick">Apenas retirada</span>'].filter(Boolean).join("");
-let fGender = "", fSize = "";
-const SIZE_ORDER = ["RN", "P", "M", "G", "GG"];
-const sizeRank = (z) => { const i = SIZE_ORDER.indexOf(z.toUpperCase()); return i >= 0 ? i - 100 : parseFloat(z) || 999; };
-const GENDERS = [["menina", "Menina"], ["menino", "Menino"], ["unissex", "Unissex / Enxoval"]];
 function renderFilters() {
-  const gs = GENDERS.filter(([g]) => products.some((p) => p.gender === g));
-  const zs = [...new Set(products.flatMap(sizesOf))].sort((a, b) => sizeRank(a) - sizeRank(b) || a.localeCompare(b));
-  $("#filters").innerHTML = (gs.length ? `<div class="frow" aria-label="Para quem">${gs.map(([g, t]) => `<button type="button" class="chip" data-g="${g}" aria-pressed="${fGender === g}">${t}</button>`).join("")}</div>` : "") +
-    (zs.length > 1 ? `<div class="frow" aria-label="Tamanho"><span class="flabel">Tamanho</span>${zs.map((z) => `<button type="button" class="chip" data-s="${esc(z)}" aria-pressed="${fSize === z}">${esc(z)}</button>`).join("")}</div>` : "");
   $("#qlist").innerHTML = [...new Set(products.map((p) => p.name))].slice(0, 80).map((n) => `<option value="${esc(n)}">`).join("");
 }
 function shareProduct(id) {
@@ -151,10 +143,11 @@ function renderTop() {
 
 /** Foto da loja no cartão de endereço (clicar abre o mapa). WebP quando existir. */
 function storePhoto(url, map) {
-  const u = String(url || "").trim();
+  let u = String(url || "").trim();
   if (!u.startsWith("https://")) return "";
+  const own = u.match(/\/(assets\/loja[^/?#]*)$/i); if (own) u = own[1]; // foto do próprio site: caminho relativo (não depende do endereço)
   const webp = u.replace(/\.jpg$/i, "-900.webp");
-  return `<a class="storeph" href="${esc(map)}" target="_blank" rel="noopener" aria-label="Ver a loja no mapa"><picture>${webp !== u ? `<source type="image/webp" srcset="${esc(webp)}">` : ""}<img src="${esc(u)}" alt="Foto da loja João e Alice Kids" loading="lazy" decoding="async" width="900" height="563"></picture></a>`;
+  return `<a class="storeph" href="${esc(map)}" target="_blank" rel="noopener" aria-label="Ver a loja no mapa"><picture>${webp !== u ? `<source type="image/webp" srcset="${esc(webp)}">` : ""}<img src="${esc(u)}" alt="Foto da loja João e Alice Kids" loading="lazy" decoding="async" width="900" height="563" onerror="this.closest('.storeph').hidden=true"></picture></a>`;
 }
 
 function renderMenu() {
@@ -203,8 +196,7 @@ const cardHtml = (p, i, { eager = false } = {}) => `<article class="p${p.pickupO
 
 function renderGrid() {
   const t = $("#q").value.trim().toLowerCase();
-  const list = products.filter((p) => (showFav ? favs.has(p.id) : inCat(p)) && (!t || `${p.name} ${p.ref} ${p.desc || ""}`.toLowerCase().includes(t))
-    && (!fGender || p.gender === fGender) && (!fSize || (sizesOf(p).includes(fSize) && !sizesOutOf(p).has(fSize))));
+  const list = products.filter((p) => (showFav ? favs.has(p.id) : inCat(p)) && (!t || `${p.name} ${p.ref} ${p.desc || ""}`.toLowerCase().includes(t)));
   const c = byId(activeCat);
   $("#ttl").textContent = showFav ? "Meus favoritos" : c ? c.name : "Todos os produtos";
   renderFavCount();
@@ -212,7 +204,7 @@ function renderGrid() {
   $("#num").textContent = `${list.length} ${list.length === 1 ? "produto" : "produtos"}`;
   // "Mais desejados": só na página inicial, sem busca nem filtros
   const hot = products.filter((p) => p.featured && !p.soldOut).slice(0, 8);
-  const showHot = hot.length >= 2 && !t && !activeCat && !showFav && !fGender && !fSize;
+  const showHot = hot.length >= 2 && !t && !activeCat && !showFav;
   $("#hot").hidden = !showHot;
   $("#hotGrid").innerHTML = showHot ? hot.map((p, i) => cardHtml(p, i)).join("") : "";
   $("#grid").innerHTML = list.length
@@ -395,7 +387,6 @@ async function init() {
     else if (b.dataset.rm) cart.remove(b.dataset.rm, b.dataset.size, b.dataset.color || "");
     else if (b.dataset.fav) toggleFav(b.dataset.fav);
     else if (b.dataset.share) shareProduct(b.dataset.share);
-    else if (b.dataset.g !== undefined || b.dataset.s !== undefined) { if (b.dataset.g !== undefined) fGender = fGender === b.dataset.g ? "" : b.dataset.g; else fSize = fSize === b.dataset.s ? "" : b.dataset.s; renderGrid(); }
     else if (b.id === "favFilter") { showFav = !showFav; activeCat = showFav ? null : activeCat; renderMenu(); renderGrid(); if (showFav) $("#ttl").scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
 
