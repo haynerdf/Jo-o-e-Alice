@@ -317,3 +317,11 @@ dialog#guideDlg{width:min(96vw,560px)}
 #flash.on{opacity:1;transform:translate(-50%,0)}
 .storeph[hidden]{display:none}
 .ic-yt{color:#e00}.ct small.muted{display:block;font-weight:500}
+
+/* Rodapé em bloco único, colunas separadas por barra lateral */
+#foot.fgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border:1px solid var(--line);border-top:4px solid var(--pink);border-radius:16px;overflow:hidden}
+#foot .fc{background:none;border:0;border-radius:0;padding:18px 20px}
+#foot .fc+.fc{border-left:1px solid var(--line)}
+#foot .fc:nth-child(even){border-top-color:transparent}
+@media (max-width:1000px){#foot.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#foot .fc:nth-child(3){border-left:0}#foot .fc:nth-child(n+3){border-top:1px solid var(--line)}}
+@media (max-width:600px){#foot.fgrid{grid-template-columns:1fr}#foot .fc+.fc{border-left:0;border-top:1px solid var(--line)}}
