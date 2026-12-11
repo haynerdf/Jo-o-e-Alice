@@ -33,11 +33,11 @@ export const getSettings = () =>
   request("/rest/v1/settings?id=eq.1&select=*").then((r) => r[0] ?? {});
 
 export const getCategories = () =>
-  request('/rest/v1/categories?select=id,name,emoji,order,parent&order=order.asc');
+  request('/rest/v1/categories?select=id,name,emoji,order,parent,pickupOnly:pickup_only&order=order.asc');
 
 export async function getProducts() {
   const [list, ratings] = await Promise.all([
-    request("/rest/v1/products?active=eq.true&select=id,name,ref,price,oldPrice:old_price,cat,sizes,colors,emoji,desc,featured,soldOut:sold_out,img&order=featured.desc,name.asc"),
+    request("/rest/v1/products?active=eq.true&select=id,name,ref,price,oldPrice:old_price,cat,sizes,colors,emoji,desc,featured,soldOut:sold_out,img,pickupOnly:pickup_only,gender,sizesOut:sizes_out,isNew:is_new,lastUnits:last_units&order=featured.desc,name.asc"),
     request("/rest/v1/product_ratings?select=product_id,avg,n").catch(() => []), // sem avaliações não impede a vitrine
   ]);
   const byP = new Map((Array.isArray(ratings) ? ratings : []).map((r) => [r.product_id, r]));

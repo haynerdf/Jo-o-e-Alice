@@ -34,10 +34,11 @@ function draw() {
   $$("[data-edit]", pane).forEach((b) => (b.onclick = () => open(products.find((p) => p.id === b.dataset.edit))));
 }
 
-function open(p) {
+function open(p, dup = false) {
   pending = null;
-  const n = !p;
-  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", colors: "", emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
+  const n = !p || dup;
+  if (dup) p = { ...p, name: `${p.name} (cópia)`, ref: "", id: undefined };
+  p = p ?? { name: "", ref: "", cat: "", price: "", old_price: 0, sizes: "", sizes_out: "", colors: "", gender: "", pickup_only: false, is_new: false, last_units: false, emoji: "", desc: "", featured: false, active: true, sold_out: false, weight_kg: 0.35, length_cm: 25, width_cm: 20, height_cm: 5, img: "" };
   dlg.innerHTML = `<h3>${n ? "Novo produto" : "Editar produto"}</h3>
   <form id="pForm" class="form" novalidate>
     ${field("Nome", "name", p.name, "w required")}
@@ -46,6 +47,8 @@ function open(p) {
     ${field("Preço (R$)", "price", p.price === "" ? "" : Number(p.price).toFixed(2).replace(".", ","), 'inputmode="decimal"', "<small>Deixe 0 para mostrar “Sob consulta”.</small>")}
     ${field("Preço antigo (R$)", "old_price", Number(p.old_price) > 0 ? Number(p.old_price).toFixed(2).replace(".", ",") : "", 'inputmode="decimal"', "<small>Opcional: aparece riscado.</small>")}
     ${field("Tamanhos", "sizes", p.sizes, "w", "<small>Separe por vírgula. Ex.: P,M,G ou 2,4,6,8</small>")}
+    ${field("Tamanhos esgotados", "sizes_out", p.sizes_out, "w", "<small>Opcional. Os tamanhos aqui aparecem riscados e não podem ser comprados. Ex.: M,G</small>")}
+    <label class="f">Para quem<select name="gender">${[["", "Não informar"], ["menina", "Menina"], ["menino", "Menino"], ["unissex", "Unissex / Enxoval"]].map(([v, t]) => `<option value="${v}"${p.gender === v ? " selected" : ""}>${t}</option>`).join("")}</select></label>
     ${field("Cores", "colors", p.colors, "w", "<small>Opcional. Separe por vírgula. Ex.: Rosa, Azul, Branco. Para mostrar a bolinha colorida: Rosa:#f4a6c0, Azul:#7ec8e3</small>")}
     <label class="f w">Descrição<textarea name="desc">${esc(p.desc)}</textarea></label>
     <div class="w"><div class="imgbox"><img id="pImg" alt="" ${p.img ? `src="${esc(thumbUrl(p))}"` : "hidden"}>
@@ -59,8 +62,11 @@ function open(p) {
     <label class="chk"><input type="checkbox" name="active"${p.active ? " checked" : ""}>Aparece na loja</label>
     <label class="chk"><input type="checkbox" name="featured"${p.featured ? " checked" : ""}>Destaque</label>
     <label class="chk"><input type="checkbox" name="sold_out"${p.sold_out ? " checked" : ""}>Esgotado</label>
+    <label class="chk"><input type="checkbox" name="pickup_only"${p.pickup_only ? " checked" : ""}>Apenas retirada na loja (não envia por frete)</label>
+    <label class="chk"><input type="checkbox" name="is_new"${p.is_new ? " checked" : ""}>Selo “Novidade”</label>
+    <label class="chk"><input type="checkbox" name="last_units"${p.last_units ? " checked" : ""}>Selo “Últimas peças”</label>
     <p class="formerr w" id="pErr" role="alert" hidden></p>
-    <div class="row w">${n ? "" : '<button class="btn ghost" type="button" id="pDel" style="color:#b4233f">Excluir</button>'}<button class="btn ghost" type="button" id="pCancel">Cancelar</button><button class="btn" type="submit" id="pSave">Salvar</button></div>
+    <div class="row w">${n ? "" : '<button class="btn ghost" type="button" id="pDel" style="color:#b4233f">Excluir</button><button class="btn ghost" type="button" id="pDup">Duplicar</button>'}<button class="btn ghost" type="button" id="pCancel">Cancelar</button><button class="btn" type="submit" id="pSave">Salvar</button></div>
   </form>`;
   const form = $("#pForm", dlg), err = (m) => { const e = $("#pErr", dlg); e.textContent = m; e.hidden = !m; };
 
@@ -72,6 +78,7 @@ function open(p) {
     } catch (x) { pending = null; e.target.value = ""; err(x.message); }
   };
   $("#pCancel", dlg).onclick = () => dlg.close();
+  $("#pDup", dlg)?.addEventListener("click", () => { toast("Cópia aberta: ajuste o que mudou e salve."); open(p, true); });
   $("#pDel", dlg)?.addEventListener("click", async (e) => {
     if (!confirm(`Excluir "${p.name}"? Pedidos antigos continuam guardados.`)) return;
     await busy(e.target, "Excluindo…", async () => { await db.remove("products", `id=eq.${enc(p.id)}`); products = products.filter((x) => x.id !== p.id); dlg.close(); draw(); toast("Produto excluído."); });
@@ -85,6 +92,8 @@ function open(p) {
       colors: g("colors").split(",").map((c) => { const [n, h] = c.split(":").map((x) => x.trim()); return n ? (h && /^#[0-9a-fA-F]{3,6}$/.test(h) ? `${n}:${h}` : n) : ""; }).filter(Boolean).join(","),
       desc: g("desc").trim(), price: num(g("price")), old_price: num(g("old_price")) || 0,
       weight_kg: num(g("weight_kg")), length_cm: num(g("length_cm")), width_cm: num(g("width_cm")), height_cm: num(g("height_cm")),
+      sizes_out: g("sizes_out").split(",").map((s) => s.trim()).filter(Boolean).join(","), gender: g("gender"),
+      pickup_only: f.pickup_only.checked, is_new: f.is_new.checked, last_units: f.last_units.checked,
       active: f.active.checked, featured: f.featured.checked, sold_out: f.sold_out.checked,
     };
     if (row.name.length < 2) return err("Informe o nome do produto.");
@@ -96,6 +105,7 @@ function open(p) {
     await busy($("#pSave", dlg), "Salvando…", async () => {
       const id = n ? newId("p") : p.id;
       if (pending) row.img = await send(id, pending);
+      else if (dup && p.img) row.img = p.img; // cópia usa a mesma foto até você trocar
       const saved = n ? await db.insert("products", { id, ...row }) : await db.update("products", `id=eq.${enc(id)}`, row);
       products = n ? [...products, saved] : products.map((x) => (x.id === id ? saved : x));
       products.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));

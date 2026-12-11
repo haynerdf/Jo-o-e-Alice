@@ -80,7 +80,7 @@ Deno.serve(async (req) => {
       // Retirada não depende de CEP: confere só se a loja a oferece
       const { data: cfg } = await db.from("shipping_config").select("pickup_enabled,handling_days").eq("id", 1).single();
       if (!cfg?.pickup_enabled) return out({ error: "A retirada na loja não está disponível no momento." }, 409);
-      serverShipping = { code: "retirada", name: "Retirar na loja", price: 0, days: Number(cfg.handling_days), cep, estimated: false, source: "loja" };
+      serverShipping = { code: "retirada", name: "Retirar na loja", price: 0, days: Number(cfg.handling_days), cep, estimated: false, source: "loja", unit: String(shipping?.unit ?? "").slice(0, 120) };
     } else {
     // O frete considera o total por produto (somando tamanhos diferentes do mesmo item).
     const qtyById = new Map<string, number>();

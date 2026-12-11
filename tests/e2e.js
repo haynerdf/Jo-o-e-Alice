@@ -7,9 +7,10 @@ const srv = http.createServer((q,s)=>{ let p = decodeURIComponent(q.url.split('?
 
 const SB='https://wyfkfqeyrddxuzdftqsu.supabase.co';
 const settings=[{id:1,name:'João e Alice Kids',whats:'5563999341818',whats2:'5563988887777',size_guide:'Tam|Idade|Altura\n2|2 anos|82 a 90\n4|4 anos|97 a 104',store_photo:'https://example.com/loja.jpg',whats_name:'Ana',whats2_name:'Bruno',whats2_photo:'https://example.com/bruno.png',notice:'Frete grátis em compras acima de R$ 200,00',banner_title:'A Maior e Melhor Loja de Enxoval de Bebê',banner_text:'Texto',hours:'Seg a Sáb, 8h às 18h',address:'104 Norte, Rua NE 1, LT 11, Palmas – Tocantins',instagram:'@joaoealicekids',maps_url:''}];
-const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null}];
-const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',colors:'Rosa:#f4a6c0,Azul',emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
- {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''}];
+const cats=[{id:'c1',name:'VESTIDO',emoji:'',order:1,parent:null},{id:'c2',name:'MOVEIS',emoji:'',order:2,parent:null,pickupOnly:true}];
+const prods=[{id:'p1',name:'VESTIDO BLOGUEIRA',ref:'1',price:99.99,oldPrice:0,cat:'c1',sizes:'2,4,6,8',colors:'Rosa:#f4a6c0,Azul',gender:'menina',sizesOut:'8',isNew:true,emoji:'',desc:'LINDO VESTIDO',featured:true,soldOut:false,img:'imagens/xmxg45oi1.jpg'},
+ {id:'p2',name:'ROUPEIRO FLIP',ref:'',price:0,oldPrice:0,cat:'c2',sizes:'3 PORTAS',emoji:'🧸',desc:'',featured:true,soldOut:false,img:''},
+ {id:'p3',name:'BERCO LUNA',ref:'9',price:499,oldPrice:0,cat:'c2',sizes:'',emoji:'🛏️',desc:'',featured:false,soldOut:false,img:''}];
 const calls=[]; const errors=[];
 const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0), sub=99.99*qty;
   if(cep==='00000000') return [422,{error:'CEP não encontrado'}];
@@ -44,13 +45,13 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await ctx.route('https://viacep.com.br/**', r=>{ const cep=r.request().url().match(/ws\/(\d+)/)[1]; r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify(cep==='00000000'?{erro:true}:{logradouro:'Quadra ASR NE 15 Alameda 30',bairro:'Plano Diretor Norte',localidade:'Palmas',uf:'TO'})}); });
   const R=[]; const t=(n,ok,d='')=>{R.push((ok?'PASS ':'FAIL ')+n+(d?' — '+d:''));};
 
-  await pg.goto('http://localhost:8765/'); await pg.waitForSelector('.p');
-  t('vitrine carrega 2 produtos', (await pg.locator('.p').count())===2);
+  await pg.goto('http://localhost:8765/'); await pg.waitForSelector('#grid .p');
+  t('vitrine carrega 3 produtos', (await pg.locator('#grid .p').count())===3);
   t('título e rodapé vindos do banco', (await pg.textContent('#hTitle')).includes('Maior e Melhor') && (await pg.textContent('#foot')).includes('(63) 99934-1818'));
   await pg.screenshot({path:'/tmp/jea-shot-s1_vitrine.png'});
-  t('foto em WebP responsivo (<picture>)', (await pg.locator('.p picture source[type="image/webp"]').count())>=1 && (await pg.getAttribute('.p img','fetchpriority'))==='high');
-  t('nome do produto é título h3', (await pg.locator('.p h3.nm').count())===2);
-  const consult=pg.locator('.p [data-consult]'); t('preço 0 vira "Sob consulta" com botão que escolhe vendedor', (await consult.count())===1 && (await pg.textContent('.consult'))==='Sob consulta');
+  t('foto em WebP responsivo (<picture>)', (await pg.locator('#grid .p picture source[type="image/webp"]').count())>=1 && (await pg.getAttribute('#grid .p img','fetchpriority'))==='high');
+  t('nome do produto é título h3', (await pg.locator('#grid .p h3.nm').count())===3);
+  const consult=pg.locator('#grid .p [data-consult]'); t('preço 0 vira "Sob consulta" com botão que escolhe vendedor', (await consult.count())===1 && (await pg.textContent('.consult'))==='Sob consulta');
   t('vitrine salva em cache local', !!(await pg.evaluate(()=>localStorage.getItem('jea.catalog.v1'))));
   const dl=await ctx.newPage(); await dl.goto('http://localhost:8765/#/produto/p1'); await dl.waitForSelector('#prodDlg[open]');
   t('link direto abre o produto, com título e dados estruturados', (await dl.title()).startsWith('VESTIDO BLOGUEIRA') && (await dl.locator('#ld-product').count())===1 && JSON.parse(await dl.textContent('#ld-product')).offers.price==='99.99');
@@ -59,13 +60,13 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
 
 
   // Sob consulta: escolher o vendedor
-  await pg.click('.p [data-consult]'); await pg.waitForSelector('#consultDlg[open]');
+  await pg.click('#grid .p [data-consult]'); await pg.waitForSelector('#consultDlg[open]');
   const cl=await pg.locator('#consultList a.seller').evaluateAll(a=>a.map(x=>x.href));
   t('sob consulta: lista os 2 vendedores com link do WhatsApp de cada um', cl.length===2 && cl[0].startsWith('https://wa.me/5563999341818?text=') && cl[1].startsWith('https://wa.me/5563988887777?text=') && decodeURIComponent(cl[1]).includes('Quero saber o preço'));
   await pg.screenshot({path:'/tmp/jea-shot-s9_consulta.png'}); await pg.click('#consultDlg [data-close]'); await pg.waitForFunction(()=>!document.querySelector('#consultDlg').open);
 
   // Produto + frete (página do produto)
-  await pg.click('.p [data-open="p1"].btn'); await pg.waitForSelector('#pdCep');
+  await pg.click('#grid .p [data-open="p1"].btn'); await pg.waitForSelector('#pdCep');
   await pg.fill('#pdCep','7700620'); t('máscara CEP parcial', (await pg.inputValue('#pdCep'))==='77006-20');
   await pg.fill('#pdCep','77006200'); await pg.waitForSelector('#pdShip .opts');
   t('máscara CEP completa', (await pg.inputValue('#pdCep'))==='77006-200');
@@ -116,9 +117,9 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   t('token do cliente guardado no navegador', (await pg.evaluate(()=>localStorage.getItem('jea.customer.v1')))==='"22222222-2222-2222-2222-222222222222"');
 
   // Retirada na loja: sem cadastro (só nome e WhatsApp)
-  const pk=await ctx.newPage(); await pk.goto('http://localhost:8765/'); await pk.waitForSelector('.p');
-  await pk.evaluate(()=>localStorage.removeItem('jea.customer.v1')); await pk.reload(); await pk.waitForSelector('.p');
-  await pk.click('.p [data-open="p1"].btn'); await pk.waitForSelector('#pdCep');
+  const pk=await ctx.newPage(); await pk.goto('http://localhost:8765/'); await pk.waitForSelector('#grid .p');
+  await pk.evaluate(()=>localStorage.removeItem('jea.customer.v1')); await pk.reload(); await pk.waitForSelector('#grid .p');
+  await pk.click('#grid .p [data-open="p1"].btn'); await pk.waitForSelector('#pdCep');
   await pk.click('.sz[data-z="4"]'); await pk.click('.cl[data-color="Azul"]'); await pk.click('#pdAdd'); await pk.waitForSelector('#cartDlg[open]');
   await pk.fill('#cartCep','77006200'); await pk.waitForSelector('#cartShip .opt:has-text("Retirar")'); await pk.click('#cartShip .opt:has-text("Retirar")');
   await pk.click('#goCheckout'); await pk.waitForSelector('#ckDlg[open]');
@@ -139,12 +140,12 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   t('retirada: não guarda token no aparelho', (await pk.evaluate(()=>localStorage.getItem('jea.customer.v1')))===null);
 
   // Cores, guia de medidas, favoritos e avaliações
-  const cp=await ctx.newPage(); await cp.goto('http://localhost:8765/'); await cp.waitForSelector('.p');
-  t('card mostra a nota média e o total de avaliações', (await cp.textContent('.p .rt')).includes('4,5') && (await cp.textContent('.p .rt')).includes('(2)'));
-  await cp.click('.p [data-fav="p1"]'); t('favoritar marca o coração e guarda no aparelho', (await cp.getAttribute('.p [data-fav="p1"]','aria-pressed'))==='true' && (await cp.evaluate(()=>localStorage.getItem('jea.fav.v1'))).includes('p1') && (await cp.textContent('#favFilter')).includes('(1)'));
-  await cp.click('#favFilter'); t('filtro Favoritos mostra só o favorito', (await cp.locator('.p').count())===1 && (await cp.textContent('#ttl'))==='Meus favoritos');
-  await cp.click('#favFilter'); t('sair do filtro volta todos', (await cp.locator('.p').count())===2);
-  await cp.click('.p [data-open="p1"].btn'); await cp.waitForSelector('#prodDlg[open]');
+  const cp=await ctx.newPage(); await cp.goto('http://localhost:8765/'); await cp.waitForSelector('#grid .p');
+  t('card mostra a nota média e o total de avaliações', (await cp.textContent('#grid .p .rt')).includes('4,5') && (await cp.textContent('#grid .p .rt')).includes('(2)'));
+  await cp.click('#grid .p [data-fav="p1"]'); t('favoritar marca o coração e guarda no aparelho', (await cp.getAttribute('#grid .p [data-fav="p1"]','aria-pressed'))==='true' && (await cp.evaluate(()=>localStorage.getItem('jea.fav.v1'))).includes('p1') && (await cp.textContent('#favFilter')).includes('(1)'));
+  await cp.click('#favFilter'); t('filtro Favoritos mostra só o favorito', (await cp.locator('#grid .p').count())===1 && (await cp.textContent('#ttl'))==='Meus favoritos');
+  await cp.click('#favFilter'); t('sair do filtro volta todos', (await cp.locator('#grid .p').count())===3);
+  await cp.click('#grid .p [data-open="p1"].btn'); await cp.waitForSelector('#prodDlg[open]');
   t('produto mostra 2 cores (bolinha e texto)', (await cp.locator('#prodDlg .cl').count())===2 && (await cp.locator('#prodDlg .cl i').count())===1);
   await cp.click('.sz[data-z="4"]'); await cp.click('[data-guide]'); await cp.waitForSelector('#guideDlg[open]');
   t('guia de medidas abre com a linha do tamanho escolhido em destaque', (await cp.locator('#guideTable tbody tr').count())===2 && (await cp.textContent('#guideTable tr.hl')).includes('4 anos'));
@@ -156,17 +157,44 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   const rv=JSON.parse(calls.find(c=>c[0]==='review')[1]); t('avaliação enviada para aprovação com nota, nome e comentário', rv.productId==='p1' && rv.rating===5 && rv.nome==='Ana P.' && rv.comment==='Amei');
   await cp.screenshot({path:'/tmp/jea-shot-s11_produto.png'});
   t('dados estruturados trazem a nota', JSON.parse(await cp.textContent('#ld-product')).aggregateRating.reviewCount==='2');
+
+  // P1/P2: selos, filtros, tamanho esgotado, "Mais desejados", compartilhar
+  const fx=await ctx.newPage(); await fx.goto('http://localhost:8765/'); await fx.waitForSelector('#grid .p');
+  t('selo "Novidade" e "Apenas retirada" nos cards', (await fx.textContent('#grid .p:nth-child(1) .tags')).includes('Novidade') && (await fx.textContent('#grid .p:nth-child(3) .tags')).includes('Apenas retirada'));
+  t('"Mais desejados" mostra os destaques', !(await fx.locator('#hot').isHidden()) && (await fx.locator('#hotGrid .p').count())===2);
+  t('filtro por gênero e por tamanho existem', (await fx.locator('#filters [data-g="menina"]').count())===1 && (await fx.locator('#filters [data-s="4"]').count())===1);
+  await fx.click('#filters [data-g="menina"]'); t('filtrar Menina mostra só 1 produto e esconde "Mais desejados"', (await fx.locator('#grid .p').count())===1 && await fx.locator('#hot').isHidden());
+  await fx.click('#filters [data-g="menina"]'); await fx.click('#filters [data-s="8"]'); t('tamanho esgotado (8) não aparece no filtro de tamanho', (await fx.locator('#grid .p').count())===0);
+  await fx.click('#filters [data-s="8"]');
+  await fx.click('#grid .p [data-open="p1"].btn'); await fx.waitForSelector('#prodDlg[open]');
+  t('tamanho esgotado fica riscado e desabilitado', (await fx.locator('#prodDlg .sz.out').count())===1 && await fx.locator('#prodDlg .sz.out').isDisabled());
+  await fx.click('#pdClose');
+  await fx.evaluate(()=>{ window.__shared=null; navigator.share=(d)=>{window.__shared=d;return Promise.resolve();}; });
+  await fx.click('#grid .p [data-share="p1"]'); t('compartilhar usa o menu do celular com link do produto', (await fx.evaluate(()=>window.__shared))?.url.endsWith('#/produto/p1'));
+  // Móvel: só retirada, na unidade da 104 Norte
+  await fx.click('#grid .p [data-open="p3"].btn'); await fx.waitForSelector('#prodDlg[open]');
+  t('móvel: avisa "Apenas retirada" e não pede CEP', (await fx.textContent('#prodDlg')).includes('Apenas retirada na loja') && (await fx.locator('#pdCep').count())===0);
+  await fx.click('#pdAdd'); await fx.waitForSelector('#cartDlg[open]');
+  t('sacola com móvel: sem CEP, só retirada', (await fx.locator('#cartDlg .cepform').isHidden()) && (await fx.textContent('#cartShip')).includes('Retirada na loja') && (await fx.textContent('#sumShip'))==='Grátis');
+  await fx.click('#goCheckout'); await fx.waitForSelector('#ckDlg[open]');
+  t('checkout trava em retirada (entrega desabilitada)', await fx.isChecked('[name=modo][value=retirada]') && await fx.isDisabled('[name=modo][value=entrega]') && (await fx.textContent('#ckPick')).includes('104 Norte'));
+  await fx.fill('[name=nome]','Carla Dias'); await fx.fill('[name=whatsapp]','63999341818');
+  const m0=calls.length; await fx.click('#ckSubmit'); await fx.waitForSelector('#okDlg[open]');
+  const mo=JSON.parse(calls.slice(m0).find(c=>c[0]==='create_order')[1]);
+  t('pedido do móvel vai como retirada, com a unidade 104 Norte', mo.shipping.code==='retirada' && mo.shipping.unit.includes('104 Norte'));
+  const mm=decodeURIComponent((await fx.getAttribute('#okWa','href')).split('text=')[1]);
+  t('mensagem: retirada na unidade, subtotal e link do site', mm.includes('Retirada na loja – ') && mm.includes('104 Norte') && mm.includes('Subtotal:') && mm.includes('Pedido feito pelo site: https://'));
   // alternar manualmente para entrega mostra os campos de novo
   await pk.click('#okClose'); await pk.evaluate(()=>{});
 
   // X para fechar, ícones e 2º WhatsApp
-  const xp=await ctx.newPage(); await xp.goto('http://localhost:8765/'); await xp.waitForSelector('.p');
+  const xp=await ctx.newPage(); await xp.goto('http://localhost:8765/'); await xp.waitForSelector('#grid .p');
   t('rodapé: 2 WhatsApps com ícone + Instagram com ícone', (await xp.locator('#foot .ct svg.ic-wa').count())===2 && (await xp.locator('#foot .ct svg.ic-ig').count())===1 && (await xp.textContent('#foot')).includes('(63) 98888-7777') && (await xp.textContent('#foot')).includes('Bruno') && (await xp.locator('#foot img.av').count())===1 && (await xp.locator('#foot .av0').count())===1);
   t('ícone do carrinho no botão do topo', (await xp.locator('#cartBtn svg.ic-cart').count())===1);
   await xp.click('#cartBtn'); await xp.waitForSelector('#cartDlg[open]');
   t('ícone do carrinho na tela do carrinho', (await xp.locator('#cartDlg h3 svg.ic-cart').count())===1);
   await xp.click('#cartDlg [data-close]'); await xp.waitForFunction(()=>!document.querySelector('#cartDlg').open); t('X fecha o carrinho', true);
-  await xp.click('.p [data-open="p1"].btn'); await xp.waitForSelector('#prodDlg[open]'); await xp.click('#pdClose');
+  await xp.click('#grid .p [data-open="p1"].btn'); await xp.waitForSelector('#prodDlg[open]'); await xp.click('#pdClose');
   await xp.waitForFunction(()=>!document.querySelector('#prodDlg').open && !location.hash); t('X fecha o produto e volta à loja', !xp.url().includes('#/produto'));
   await xp.evaluate(()=>document.querySelector('#ckDlg').showModal()); t('checkout tem X', await xp.isVisible('#ckDlg [data-close]'));
   await xp.click('#ckDlg [data-close]'); await xp.waitForFunction(()=>!document.querySelector('#ckDlg').open); t('X fecha o checkout', true);
@@ -175,7 +203,7 @@ const quote=(body)=>{ const cep=body.cep, qty=body.items.reduce((s,i)=>s+i.qty,0
   await xp.evaluate(()=>document.querySelector('#cartDlg').showModal()); await xp.screenshot({path:'/tmp/jea-shot-s7_cart.png'}); await xp.evaluate(()=>document.querySelector('#cartDlg').close());
   await xp.locator('footer').scrollIntoViewIfNeeded(); await xp.locator('#foot').screenshot({path:'/tmp/jea-shot-s8_foot.png'});
   t('rodapé: foto da loja no cartão de endereço (WebP + link p/ mapa)', (await xp.locator('#foot .fc:first-child .storeph picture source[type="image/webp"]').count())===1 && (await xp.getAttribute('#foot .storeph img','alt')).includes('Foto da loja') && (await xp.getAttribute('#foot .storeph','href')).startsWith('https://'));
-  const pv=await ctx.newPage(); await pv.goto('http://localhost:8765/privacidade.html'); await pv.click('a.xpage'); await pv.waitForSelector('.p');
+  const pv=await ctx.newPage(); await pv.goto('http://localhost:8765/privacidade.html'); await pv.click('a.xpage'); await pv.waitForSelector('#grid .p');
   t('X da política de privacidade volta à loja', !pv.url().includes('privacidade'));
   console.log(R.join('\n')); console.log('\nERROS DE CONSOLE:', errors.length?errors.join('\n'):'nenhum');
   await b.close(); srv.close();

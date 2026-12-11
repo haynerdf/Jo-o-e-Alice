@@ -274,3 +274,32 @@ dialog#guideDlg{width:min(96vw,560px)}
 .rvstars button{border:0;background:none;font-size:34px;line-height:1;color:#ddd;cursor:pointer;padding:0 2px}
 .rvstars button.on{color:#f5a623}
 .okmsg{background:#eefaf3;border-radius:10px;padding:10px 12px;margin:0;color:#0b5d33}
+
+/* P1/P2: selos, filtros, destaques, retirada, tamanho esgotado */
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin:2px 0}
+.tags:empty{display:none}
+.tag{font-size:11px;font-weight:600;border-radius:99px;padding:2px 8px;background:var(--blue-s);color:var(--blue-d)}
+.tag.nova{background:#e9f9ee;color:#0b6b36}
+.tag.last{background:#fff1d6;color:#8a4b00}
+.tag.pick{background:var(--pink-s);color:var(--pink-d)}
+.filters{display:grid;gap:8px;margin:6px 0 12px}
+.filters:empty{display:none}
+.frow{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;align-items:center;scrollbar-width:thin}
+.flabel{font-size:13px;font-weight:600;color:var(--muted);flex:none}
+.chip{flex:none;border:2px solid var(--line);background:#fff;border-radius:99px;padding:6px 14px;font-weight:600;font-size:14px;cursor:pointer;min-height:38px}
+.chip[aria-pressed="true"]{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
+.hot{padding-top:14px}
+.hot h2{margin:0 0 8px}
+.hscroll{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;scrollbar-width:thin}
+.hscroll .p{flex:0 0 min(46vw,200px);scroll-snap-align:start}
+.fav.share{top:54px}
+.pdact{display:flex;gap:8px;flex:none}
+.pdact .fav.share{top:auto}
+.sz.out{text-decoration:line-through;opacity:.45;cursor:not-allowed}
+.pickonly-note{background:var(--pink-s);border-radius:12px;padding:12px 14px}
+.pickonly-note p{margin:4px 0}
+.unitlist{margin:6px 0 0;padding-left:18px}
+.pickonly .cepform,.pickonly .cephelp,.pickonly #shipTitle{display:none}
+.mode.disabled{opacity:.45;cursor:not-allowed}
+.units{border:0;padding:0;margin:8px 0 0;display:grid;gap:8px}
+.units legend{font-weight:600;padding:0;margin-bottom:6px}

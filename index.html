@@ -44,20 +44,23 @@
   <div class="hd wrap">
     <picture><source type="image/webp" srcset="assets/logo-116.webp"><img class="logo" alt="João e Alice Kids" src="assets/logo.png" width="72" height="58"></picture>
     <nav class="nvd" id="nvd" aria-label="Categorias"></nav>
-    <input class="search" id="q" type="search" placeholder="Procurar produtos..." aria-label="Procurar produtos">
+    <input class="search" id="q" list="qlist" type="search" placeholder="Procurar produtos..." aria-label="Procurar produtos">
     <button class="hbtn" id="meBtn" hidden>Meus dados</button>
     <button class="hbtn" id="cartBtn" aria-label="Abrir carrinho"><span id="cartBtnIc"></span><span id="tot">R$ 0,00</span><b id="cnt">0</b></button>
     <button class="hbtn menubtn" id="menuBtn" aria-label="Abrir menu" aria-expanded="false">☰</button>
   </div>
   <nav class="mnav" id="mnav" hidden aria-label="Categorias"></nav>
 </header>
+<datalist id="qlist"></datalist>
 <div class="banner"><picture><source type="image/webp" srcset="assets/banner-800.webp 800w, assets/banner-1600.webp 1600w" sizes="100vw"><img src="assets/banner-1200.jpg" width="1600" height="900" alt="João e Alice Kids – moda e enxoval infantil" fetchpriority="high" decoding="async"></picture></div>
 
 <!-- Texto inicial já no HTML (bom para buscadores e para abrir sem "pulo"); o app troca pelos textos do banco. -->
 <section class="hero"><div class="wrap"><h1 id="hTitle">A Maior e Melhor Loja de Enxoval de Bebê, Roupa Infantil e Móveis do Tocantins</h1><p id="hText">Conjuntos, vestidos, bermudas e calças para os pequenos. Escolha o tamanho e faça o pedido pelo WhatsApp.</p></div></section>
 
+<section class="wrap hot" id="hot" hidden aria-labelledby="hotTitle"><h2 id="hotTitle">Mais desejados</h2><div class="hscroll" id="hotGrid"></div></section>
 <div class="wrap">
   <div class="bar"><h2 id="ttl">Todos os produtos</h2><span class="count" id="num"></span><button type="button" class="favfilter" id="favFilter" aria-pressed="false"></button></div>
+  <div class="filters" id="filters" role="group" aria-label="Filtros"></div>
   <main class="grid" id="grid" aria-live="polite">
     <noscript><div class="empty">Para ver os produtos, ative o JavaScript do navegador ou chame a gente no WhatsApp: (63) 99934-1818.</div></noscript>
   </main>
@@ -122,7 +125,7 @@
       <label class="f" data-full>Cidade<input name="cidade" autocomplete="address-level2" required></label>
       <label class="f" data-full>Estado<select name="uf" autocomplete="address-level1" required></select></label>
     </div>
-    <p class="pickinfo" id="ckPick" hidden><b>Retirada na loja – grátis.</b> Não precisa de cadastro: avisamos pelo WhatsApp quando o pedido estiver pronto.</p>
+    <div class="pickinfo" id="ckPick" hidden><p><b>Retirada na loja – grátis.</b> Não precisa de cadastro: avisamos pelo WhatsApp quando o pedido estiver pronto.</p><div id="ckUnits"></div><p class="muted small" id="ckPickOnly" hidden>Seu pedido tem itens que só podem ser retirados na loja.</p></div>
     <div id="ckShipWrap" class="shipbox">
       <h4>Entrega</h4>
       <div id="ckShip" class="shipres"></div>

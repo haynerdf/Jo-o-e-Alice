@@ -3,7 +3,8 @@ import { quoteShipping } from "./api.js";
 import { esc, money, digits, maskCEP, validCEP, bindMask, storage } from "./utils.js";
 import { STORAGE_KEYS } from "./config.js";
 
-const state = { cep: "", loading: false, error: "", data: null, selected: null };
+const state = { cep: "", loading: false, error: "", data: null, selected: null, pickupOnly: false };
+let units = [];
 const subs = new Set();
 let reqId = 0;
 let ctrl = null;
@@ -11,6 +12,18 @@ const emit = () => subs.forEach((fn) => fn(state));
 
 export const shipping = {
   state,
+  setUnits(list) { units = list; },
+
+  /** Carrinho só com retirada (ex.: móveis): sem CEP, só "Retirar na loja". */
+  forcePickup(on, subtotal) {
+    if (on) {
+      const opt = { code: "retirada", name: "Retirar na loja", price: 0, days: 1, estimated: false };
+      Object.assign(state, { pickupOnly: true, loading: false, error: "", data: { options: [opt], subtotal: Math.round(subtotal * 100) / 100, missing_for_free: 0 }, selected: opt });
+    } else if (state.pickupOnly) {
+      Object.assign(state, { pickupOnly: false, data: null, selected: null });
+    } else return;
+    emit();
+  },
   subscribe(fn) { subs.add(fn); fn(state); return () => subs.delete(fn); },
 
   /** Consulta o frete. items: [{ id, qty }] */
@@ -19,6 +32,7 @@ export const shipping = {
     if (!validCEP(c)) { Object.assign(state, { cep: c, loading: false, error: "CEP inválido. Digite os 8 números.", data: null, selected: null }); emit(); return; }
     if (!items.length) { Object.assign(state, { cep: c, loading: false, error: "Adicione um produto para calcular o frete.", data: null, selected: null }); emit(); return; }
 
+    state.pickupOnly = false;
     storage.set(STORAGE_KEYS.cep, c); // lembra o CEP para a próxima vez
     ctrl?.abort();
     ctrl = new AbortController();
@@ -41,7 +55,7 @@ export const shipping = {
     const opt = state.data?.options.find((o) => o.code === code);
     if (opt) { state.selected = opt; emit(); }
   },
-  reset() { ctrl?.abort(); reqId++; Object.assign(state, { cep: "", loading: false, error: "", data: null, selected: null }); emit(); },
+  reset() { ctrl?.abort(); reqId++; Object.assign(state, { cep: "", loading: false, error: "", data: null, selected: null, pickupOnly: false }); emit(); },
 };
 
 export const daysText = (o) =>
@@ -58,6 +72,7 @@ export function mountShippingResult(container) {
 }
 
 function renderResult(s) {
+  if (s.pickupOnly) return `<div class="pickonly-note"><b>Retirada na loja – grátis</b><p>Há itens (como móveis) que não enviamos por transportadora. Este pedido é só para retirada${units.length ? ":" : "."}</p>${units.length ? `<ul class="unitlist">${units.map((u) => `<li><b>${esc(u.name)}</b>${u.address ? `<br><small>${esc(u.address)}</small>` : ""}</li>`).join("")}</ul>` : ""}<p class="muted small">Você escolhe a unidade ao finalizar.</p></div>`;
   if (s.loading) return '<p class="loading"><i class="spin" aria-hidden="true"></i> Calculando frete…</p>';
   if (s.error) return `<p class="formerr" role="alert">${esc(s.error)}</p>`;
   if (!s.data) return '<p class="muted">Digite o CEP para ver as opções de entrega.</p>';

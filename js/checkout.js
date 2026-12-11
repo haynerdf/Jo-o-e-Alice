@@ -1,7 +1,8 @@
 // Checkout rápido: cadastro/edição do cliente + criação do pedido.
 import { $, digits, bindMask, maskCPF, maskPhone, maskCEP, validCPF, validEmail, validPhone, validCEP, UFS, storage, money, esc } from "./utils.js";
 import { saveCustomer, getCustomer, lookupCep, createOrder } from "./api.js";
-import { STORAGE_KEYS } from "./config.js";
+import { STORAGE_KEYS, SITE_URL } from "./config.js";
+import { unitText } from "./units.js";
 import { cart } from "./cart.js";
 import { avatar, fmtTel } from "./sellers.js";
 import { shipping, mountShippingResult, daysText } from "./shipping.js";
@@ -18,10 +19,12 @@ let token = storage.get(STORAGE_KEYS.customerToken);
 let lookupCtrl = null;
 let onDone = () => {};
 let getSellers = () => [];
+let getUnits = () => [];
 
 export const hasSavedCustomer = () => !!token;
 
-export function initCheckout({ onOrderDone, sellers }) {
+export function initCheckout({ onOrderDone, sellers, units }) {
+  getUnits = units ?? (() => []);
   onDone = onOrderDone;
   getSellers = sellers;
   $("#ckForm [name=uf]").innerHTML = '<option value="">UF</option>' + UFS.map((u) => `<option>${u}</option>`).join("");
@@ -37,7 +40,8 @@ export function initCheckout({ onOrderDone, sellers }) {
   form.addEventListener("input", (e) => { e.target.removeAttribute("aria-invalid"); hideError(); });
   form.addEventListener("submit", onSubmit);
   $("#ckSellerList").addEventListener("change", () => form.querySelectorAll(".seller").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked)));
-  $("#ckMode").addEventListener("change", (e) => { if (e.target.name === "modo") setMode(e.target.value === "retirada"); });
+  $("#ckMode").addEventListener("change", (e) => { if (e.target.name === "modo") setMode(e.target.value === "retirada" || shipping.state.pickupOnly); });
+  $("#ckUnits").addEventListener("change", () => $("#ckUnits").querySelectorAll(".seller").forEach((l) => l.classList.toggle("on", l.querySelector("input").checked)));
   $("#ckCancel").onclick = () => dlg.close();
 }
 
@@ -54,8 +58,26 @@ function chosenSeller() {
   return list.find((v) => v.id === id) ?? list[0] ?? null;
 }
 
+/** Unidade de retirada: escolhe quando há mais de uma. */
+function renderUnits() {
+  const list = getUnits();
+  $("#ckUnits").innerHTML = list.length > 1
+    ? `<fieldset class="units"><legend>Onde você quer retirar?</legend>${list.map((u, i) => `<label class="seller${i === 0 ? " on" : ""}"><input type="radio" name="unidade" value="${i}"${i === 0 ? " checked" : ""}><span class="who"><b>${esc(u.name)}</b><small>${esc(u.address)}</small></span></label>`).join("")}</fieldset>`
+    : list.length ? `<p class="small">Retirada em: <b>${esc(list[0].name)}</b>${list[0].address ? `<br>${esc(list[0].address)}` : ""}</p>` : "";
+}
+function chosenUnit() {
+  const list = getUnits();
+  const i = Number(form.querySelector("[name=unidade]:checked")?.value ?? 0);
+  return list[i] ?? list[0] ?? null;
+}
+
 function setMode(p) {
+  const forced = shipping.state.pickupOnly && !editOnly;
+  p = p || forced;
   pickup = p && !editOnly;
+  $("#ckPickOnly").hidden = !(pickup && forced);
+  const delivery = form.querySelector("[name=modo][value=entrega]"); delivery.disabled = forced; delivery.closest(".mode").classList.toggle("disabled", forced);
+  if (pickup) renderUnits();
   form.querySelectorAll("[data-full]").forEach((el) => { el.hidden = pickup; });
   $("#ckPick").hidden = !pickup;
   $("#ckShipWrap").hidden = editOnly || pickup;
@@ -204,7 +226,8 @@ async function onSubmit(e) {
 // Retirada: pedido sem cadastro (nada é salvo no aparelho nem na tabela de clientes)
 async function sendPickup(payload) {
   const opt = shipping.state.data?.options.find((o) => o.code === "retirada");
-  const ship = { code: "retirada", name: "Retirar na loja", price: 0, days: opt?.days ?? 1 };
+  const unit = chosenUnit();
+  const ship = { code: "retirada", name: "Retirar na loja", price: 0, days: opt?.days ?? 1, unit: unit ? unitText(unit) : "" };
   const c = { nome: payload.nome.trim(), whatsapp: maskPhone(payload.whatsapp) };
   const seller = chosenSeller();
   const order = await createOrder({
@@ -220,17 +243,19 @@ async function sendPickup(payload) {
 }
 
 function buildWhatsAppMessage(order, c, ship) {
+  const where = ship.unit ? `Retirada na loja – ${ship.unit}` : "Retirada na loja";
   const lines = order.items.map((i) => `• ${i.name} (ref ${i.ref || "-"})${i.size ? `, tam. ${i.size}` : ""}${i.color ? `, cor ${i.color}` : ""} – ${i.qty}x ${money(i.price)}`);
   const entrega = ship.code === "retirada"
-    ? "Retirada na loja"
+    ? where
     : `${c.endereco}, ${c.numero}${c.complemento ? ` (${c.complemento})` : ""} – ${c.bairro}, ${c.cidade}/${c.uf} – CEP ${maskCEP(c.cep)}`;
   return [
     `*Pedido #${order.id} – João e Alice Kids*`, "",
     ...lines, "",
-    `Produtos: ${money(order.subtotal)}`,
+    `Subtotal: ${money(order.subtotal)}`,
     `Frete (${ship.name} – ${daysText(ship).toLowerCase()}): ${order.shipping === 0 ? "Grátis" : money(order.shipping)}`,
     `*Total: ${money(order.total)}*`, "",
     `Cliente: ${c.nome} – ${c.whatsapp}`,
-    `Entrega: ${entrega}`,
+    `Entrega: ${entrega}`, "",
+    `Pedido feito pelo site: ${SITE_URL}`,
   ].join("\n");
 }

@@ -1,10 +1,11 @@
 // Ponto de entrada: carrega o catálogo e liga vitrine, produto, carrinho e checkout.
 import { getSettings, getCategories, getProducts, getReviews, sendReview } from "./api.js";
 import { $, esc, money, digits, maskCEP, storage } from "./utils.js";
-import { STORAGE_KEYS } from "./config.js";
+import { STORAGE_KEYS, SITE_URL } from "./config.js";
 import { cart } from "./cart.js";
 import { shipping, mountShippingResult, bindCepForm } from "./shipping.js";
 import { getSellers, fmtTel, avatar } from "./sellers.js";
+import { pickupUnits } from "./units.js";
 import { cartIcon, waIcon, igIcon } from "./icons.js";
 import { initCheckout, openCheckout, hasSavedCustomer } from "./checkout.js";
 import { pictureHtml, hasImg } from "./media.js";
@@ -40,6 +41,8 @@ const colorsOf = (p) => String(p.colors || "").split(",").map((c) => c.trim()).f
 let favs = new Set((storage.get(STORAGE_KEYS.fav, []) || []).map(String));
 let showFav = false;
 const saveFavs = () => storage.set(STORAGE_KEYS.fav, [...favs]);
+const shareSvg = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M18 16a3 3 0 0 0-2.1.9l-6.9-4a3.2 3.2 0 0 0 0-1.8l6.8-4A3 3 0 1 0 15 5.8c0 .2 0 .4.1.6L8.2 10.4a3 3 0 1 0 0 4.2l7 4.1c0 .2-.1.4-.1.6A3 3 0 1 0 18 16z" fill="currentColor" stroke="none"/></svg>';
+const shareBtn = (id, cls = "") => `<button type="button" class="fav share ${cls}" data-share="${esc(id)}" aria-label="Compartilhar este produto">${shareSvg}</button>`;
 const heartSvg = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.7 5 6 5c2 0 3.4 1.1 4.2 2.4h.1C11.1 6.1 12.5 5 14.5 5c3.3 0 5.1 3.4 3.6 6.8C19.5 16.4 12 21 12 21z" transform="translate(0 -.5)"/></svg>';
 const favBtn = (id, cls = "") => `<button type="button" class="fav ${cls}${favs.has(id) ? " on" : ""}" data-fav="${esc(id)}" aria-pressed="${favs.has(id)}" aria-label="${favs.has(id) ? "Remover dos favoritos" : "Adicionar aos favoritos"}">${heartSvg}</button>`;
 function toggleFav(id) {
@@ -71,6 +74,28 @@ function openGuide(size) {
 
 const byId = (id) => cats.find((c) => c.id === id);
 const sizesOf = (p) => String(p.sizes || "").split(",").map((s) => s.trim()).filter(Boolean);
+const sizesOutOf = (p) => new Set(String(p.sizesOut || "").split(",").map((s) => s.trim()).filter(Boolean));
+/** Só retirada: marcado no produto, na categoria ou na categoria-mãe (ex.: Móveis). */
+const isPickupOnly = (p) => !!p.pickupOnly || [p.cat, byId(p.cat)?.parent].some((id) => id && byId(id)?.pickupOnly);
+const badgesHtml = (p) => [p.isNew && '<span class="tag nova">Novidade</span>', p.lastUnits && '<span class="tag last">Últimas peças</span>', isPickupOnly(p) && '<span class="tag pick">Apenas retirada</span>'].filter(Boolean).join("");
+let fGender = "", fSize = "";
+const SIZE_ORDER = ["RN", "P", "M", "G", "GG"];
+const sizeRank = (z) => { const i = SIZE_ORDER.indexOf(z.toUpperCase()); return i >= 0 ? i - 100 : parseFloat(z) || 999; };
+const GENDERS = [["menina", "Menina"], ["menino", "Menino"], ["unissex", "Unissex / Enxoval"]];
+function renderFilters() {
+  const gs = GENDERS.filter(([g]) => products.some((p) => p.gender === g));
+  const zs = [...new Set(products.flatMap(sizesOf))].sort((a, b) => sizeRank(a) - sizeRank(b) || a.localeCompare(b));
+  $("#filters").innerHTML = (gs.length ? `<div class="frow" aria-label="Para quem">${gs.map(([g, t]) => `<button type="button" class="chip" data-g="${g}" aria-pressed="${fGender === g}">${t}</button>`).join("")}</div>` : "") +
+    (zs.length > 1 ? `<div class="frow" aria-label="Tamanho"><span class="flabel">Tamanho</span>${zs.map((z) => `<button type="button" class="chip" data-s="${esc(z)}" aria-pressed="${fSize === z}">${esc(z)}</button>`).join("")}</div>` : "");
+  $("#qlist").innerHTML = [...new Set(products.map((p) => p.name))].slice(0, 80).map((n) => `<option value="${esc(n)}">`).join("");
+}
+function shareProduct(id) {
+  const p = products.find((x) => x.id === id); if (!p) return;
+  const url = `${SITE_URL}#/produto/${p.id}`;
+  const text = `${p.name}${p.price > 0 ? ` – ${money(p.price)}` : ""} | João e Alice Kids`;
+  if (navigator.share) navigator.share({ title: p.name, text, url }).catch(() => {});
+  else window.open(`https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`, "_blank", "noopener");
+}
 const sortCats = () => [...cats].sort((a, b) => (a.order || 0) - (b.order || 0));
 const topCats = () => sortCats().filter((c) => !c.parent || !byId(c.parent));
 const subsOf = (id) => sortCats().filter((c) => c.parent === id);
@@ -133,30 +158,40 @@ function selectCat(id) {
 }
 
 // ---------- Vitrine ----------
-function renderGrid() {
-  const t = $("#q").value.trim().toLowerCase();
-  const list = products.filter((p) => (showFav ? favs.has(p.id) : inCat(p)) && (!t || `${p.name} ${p.ref} ${p.desc || ""}`.toLowerCase().includes(t)));
-  const c = byId(activeCat);
-  $("#ttl").textContent = showFav ? "Meus favoritos" : c ? c.name : "Todos os produtos";
-  renderFavCount();
-  $("#num").textContent = `${list.length} ${list.length === 1 ? "produto" : "produtos"}`;
-  $("#grid").innerHTML = list.length
-    ? list.map((p, i) => `<article class="p">
-        ${favBtn(p.id)}
+const cardHtml = (p, i, { eager = false } = {}) => `<article class="p${p.pickupOnly ? "" : ""}">
+        ${favBtn(p.id)}${shareBtn(p.id)}
         <button class="ph${i % 2 ? " b" : ""}" data-open="${esc(p.id)}" aria-label="Ver ${esc(p.name)}">
-          ${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:980px) 25vw, (min-width:700px) 33vw, 50vw", priority: i === 0, eager: i < 2 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}
+          ${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:980px) 25vw, (min-width:700px) 33vw, 50vw", priority: i === 0 && eager, eager: eager && i < 2 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}
           ${p.featured ? '<span class="badge">Destaque</span>' : ""}${p.soldOut ? '<span class="sold">Esgotado</span>' : ""}
         </button>
         <div class="in">
           <h3 class="nm"><button class="linkbtn" data-open="${esc(p.id)}">${esc(p.name)}</button></h3>
           ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
+          <div class="tags">${badgesHtml(p)}</div>
           ${ratingHtml(p)}
           ${priceHtml(p)}
           ${p.price > 0 || p.soldOut
             ? `<button class="btn" data-open="${esc(p.id)}"${p.soldOut ? " disabled" : ""}>Comprar</button>`
             : `${consultBtn(p, "Consultar")}`}
-        </div></article>`).join("")
-    : `<div class="empty">${showFav ? "Você ainda não favoritou nenhum produto. Toque no ♥ de um produto para guardá-lo aqui." : "Nenhum produto encontrado. Limpe a busca ou escolha outra categoria."}</div>`;
+        </div></article>`;
+
+function renderGrid() {
+  const t = $("#q").value.trim().toLowerCase();
+  const list = products.filter((p) => (showFav ? favs.has(p.id) : inCat(p)) && (!t || `${p.name} ${p.ref} ${p.desc || ""}`.toLowerCase().includes(t))
+    && (!fGender || p.gender === fGender) && (!fSize || (sizesOf(p).includes(fSize) && !sizesOutOf(p).has(fSize))));
+  const c = byId(activeCat);
+  $("#ttl").textContent = showFav ? "Meus favoritos" : c ? c.name : "Todos os produtos";
+  renderFavCount();
+  renderFilters();
+  $("#num").textContent = `${list.length} ${list.length === 1 ? "produto" : "produtos"}`;
+  // "Mais desejados": só na página inicial, sem busca nem filtros
+  const hot = products.filter((p) => p.featured && !p.soldOut).slice(0, 8);
+  const showHot = hot.length >= 2 && !t && !activeCat && !showFav && !fGender && !fSize;
+  $("#hot").hidden = !showHot;
+  $("#hotGrid").innerHTML = showHot ? hot.map((p, i) => cardHtml(p, i)).join("") : "";
+  $("#grid").innerHTML = list.length
+    ? list.map((p, i) => cardHtml(p, i, { eager: true })).join("")
+    : `<div class="empty">${showFav ? "Você ainda não favoritou nenhum produto. Toque no ♥ de um produto para guardá-lo aqui." : "Nenhum produto encontrado. Limpe a busca, os filtros ou escolha outra categoria."}</div>`;
 }
 
 // ---------- Página do produto + frete ----------
@@ -165,7 +200,9 @@ function openProduct(id) {
   const p = products.find((x) => x.id === id);
   if (!p) return;
   const sizes = sizesOf(p);
-  if (sizes.length === 1) selectedSize[p.id] = sizes[0];
+  const out = sizesOutOf(p), pickOnly = isPickupOnly(p);
+  if (sizes.length === 1 && !out.has(sizes[0])) selectedSize[p.id] = sizes[0];
+  if (out.has(selectedSize[p.id])) delete selectedSize[p.id];
   const colors = colorsOf(p);
   if (colors.length === 1) selectedColor[p.id] = colors[0].name;
   const hasGuide = sizes.length > 0 && guideRows().length >= 2;
@@ -175,21 +212,22 @@ function openProduct(id) {
     <div class="pdgrid">
       <div class="pdimg">${hasImg(p) ? pictureHtml(p, { sizes: "(min-width:760px) 430px, 96vw", eager: true, w: 900, h: 1200 }) : `<span aria-hidden="true">${esc(p.emoji || "🧸")}</span>`}</div>
       <div class="pdinfo">
-        <div class="pdhead"><h3>${esc(p.name)}</h3>${favBtn(p.id, "inline")}</div>
+        <div class="pdhead"><h3>${esc(p.name)}</h3><span class="pdact">${shareBtn(p.id, "inline")}${favBtn(p.id, "inline")}</span></div>
+        <div class="tags">${badgesHtml(p)}</div>
         ${ratingHtml(p)}
         ${p.ref ? `<div class="rf">Ref: ${esc(p.ref)}</div>` : ""}
         ${p.desc ? `<p class="desc">${esc(p.desc)}</p>` : ""}
         ${priceHtml(p)}
         ${colors.length ? `<div class="optlabel">Cor: <b id="colorName">${esc(selectedColor[p.id] || "escolha")}</b></div><div class="colors" role="group" aria-label="Cor">${colors.map((c) => `<button type="button" class="cl${c.hex ? "" : " txt"}" data-color="${esc(c.name)}" aria-pressed="${selectedColor[p.id] === c.name}" title="${esc(c.name)}" aria-label="${esc(c.name)}">${c.hex ? `<i style="background:${esc(c.hex)}"></i>` : `<span>${esc(c.name)}</span>`}</button>`).join("")}</div>` : ""}
-        ${sizes.length ? `<div class="optlabel">Tamanho${hasGuide ? ' <button type="button" class="linkbtn guidebtn" data-guide>📏 Guia de medidas</button>' : ""}</div><div class="sizes" role="group" aria-label="Tamanho">${sizes.map((z) => `<button class="sz" data-z="${esc(z)}" aria-pressed="${selectedSize[p.id] === z}">${esc(z)}</button>`).join("")}</div>` : ""}
+        ${sizes.length ? `<div class="optlabel">Tamanho${hasGuide ? ' <button type="button" class="linkbtn guidebtn" data-guide>📏 Guia de medidas</button>' : ""}</div><div class="sizes" role="group" aria-label="Tamanho">${sizes.map((z) => out.has(z) ? `<button class="sz out" disabled aria-label="Tamanho ${esc(z)} esgotado" title="Esgotado">${esc(z)}</button>` : `<button class="sz" data-z="${esc(z)}" aria-pressed="${selectedSize[p.id] === z}">${esc(z)}</button>`).join("")}</div>` : ""}
         <p class="formerr" id="pdErr" role="alert" hidden></p>
         ${p.price > 0 || p.soldOut
           ? `<button class="btn" id="pdAdd"${p.soldOut ? " disabled" : ""}>${p.soldOut ? "Esgotado" : "Adicionar ao pedido"}</button>`
           : consultBtn(p, "Consultar preço no WhatsApp")}
-        <section class="shipbox"><h4>Calcular frete</h4>
+        ${pickOnly ? `<section class="shipbox"><h4>Entrega</h4><div class="pickonly-note"><b>Apenas retirada na loja</b><p>Este produto não é enviado por transportadora. Você escolhe a unidade para retirar ao finalizar o pedido.</p><ul class="unitlist">${pickupUnits(settings).map((u) => `<li><b>${esc(u.name)}</b>${u.address ? `<br><small>${esc(u.address)}</small>` : ""}</li>`).join("")}</ul></div></section>` : `<section class="shipbox"><h4>Calcular frete</h4>
           <form class="cepform" id="pdCepForm" novalidate><input id="pdCep" inputmode="numeric" placeholder="00000-000" maxlength="9" aria-label="CEP de entrega"><button class="btn alt" type="submit">Calcular</button></form>
           <a class="cephelp" href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a>
-          <div id="pdShip" class="shipres"></div></section>
+          <div id="pdShip" class="shipres"></div></section>`}
         <section class="reviews" aria-labelledby="rvTitle"><h4 id="rvTitle">Avaliações</h4><div id="rvList" class="rvlist"><p class="muted">Carregando…</p></div>
           <button type="button" class="btn ghost sm" id="rvOpen">Avaliar este produto</button>
           <form id="rvForm" class="rvform" novalidate hidden>
@@ -203,11 +241,14 @@ function openProduct(id) {
       </div>
     </div>`;
   const item = () => [{ id: p.id, qty: 1 }];
-  unsubProd?.();
-  unsubProd = mountShippingResult($("#pdShip"));
-  bindCepForm($("#pdCepForm"), $("#pdCep"), item);
-  const saved = storage.get(STORAGE_KEYS.cep, "");
-  if (saved) { $("#pdCep").value = maskCEP(saved); if (p.price > 0) shipping.calculate(saved, item()); } else shipping.reset();
+  unsubProd?.(); unsubProd = null;
+  shipping.reset();
+  if (!pickOnly) {
+    unsubProd = mountShippingResult($("#pdShip"));
+    bindCepForm($("#pdCepForm"), $("#pdCep"), item);
+    const saved = storage.get(STORAGE_KEYS.cep, "");
+    if (saved) { $("#pdCep").value = maskCEP(saved); if (p.price > 0) shipping.calculate(saved, item()); }
+  }
 
   let rate = 0;
   getReviews(p.id).then((rs) => {
@@ -256,8 +297,13 @@ function renderCart() {
         <div class="qty"><button data-q="-1" data-id="${esc(l.id)}" data-size="${esc(l.size)}" data-color="${esc(l.color)}" aria-label="Menos uma unidade">−</button><span>${l.qty}</span><button data-q="1" data-id="${esc(l.id)}" data-size="${esc(l.size)}" data-color="${esc(l.color)}" aria-label="Mais uma unidade">+</button></div>
         <button class="lk" data-rm="${esc(l.id)}" data-size="${esc(l.size)}" data-color="${esc(l.color)}">Remover</button></div>`).join("")
     : '<p class="muted">Seu pedido está vazio. Escolha um produto e toque em Comprar.</p>';
+  const po = lines.length > 0 && lines.some((l) => isPickupOnly(l.product));
+  $("#cartDlg").classList.toggle("pickonly", po);
+  shipping.setUnits(pickupUnits(settings));
+  shipping.forcePickup(po, cart.subtotal());
   renderTotals();
 }
+const cartPickupOnly = () => cart.lines().some((l) => isPickupOnly(l.product));
 function renderTotals() {
   const sub = cart.subtotal();
   const sel = shipping.state.selected;
@@ -272,14 +318,14 @@ function openCart() {
   const saved = digits(storage.get(STORAGE_KEYS.cep, ""));
   if (saved.length === 8) {
     $("#cartCep").value = maskCEP(saved);
-    if (cart.count()) shipping.calculate(saved, cart.quoteItems());
+    if (cart.count() && !cartPickupOnly()) shipping.calculate(saved, cart.quoteItems());
   }
   $("#cartDlg").showModal();
 }
 
 // ---------- Início ----------
 async function init() {
-  cart.subscribe(() => { renderCart(); if (digits($("#cartCep").value).length === 8 && cart.count() && $("#cartDlg").open) shipping.calculate($("#cartCep").value, cart.quoteItems()); });
+  cart.subscribe(() => { renderCart(); if (!cartPickupOnly() && digits($("#cartCep").value).length === 8 && cart.count() && $("#cartDlg").open) shipping.calculate($("#cartCep").value, cart.quoteItems()); });
   shipping.subscribe(renderTotals);
   mountShippingResult($("#cartShip"));
   bindCepForm($("#cartCepForm"), $("#cartCep"), () => cart.quoteItems());
@@ -288,7 +334,7 @@ async function init() {
   $("#cartBtnIc").innerHTML = cartIcon();
   $("#cartTitleIc").innerHTML = cartIcon("big");
   document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-  initCheckout({ onOrderDone, sellers: () => getSellers(settings) });
+  initCheckout({ onOrderDone, sellers: () => getSellers(settings), units: () => pickupUnits(settings) });
 
   $("#cartBtn").onclick = openCart;
   $("#cartClose").onclick = () => $("#cartDlg").close();
@@ -312,6 +358,8 @@ async function init() {
     else if (b.dataset.q) { const l = cart.lines().find((x) => x.id === b.dataset.id && x.size === b.dataset.size && (x.color || "") === (b.dataset.color || "")); if (l) cart.setQty(l.id, l.size, l.color, l.qty + Number(b.dataset.q)); }
     else if (b.dataset.rm) cart.remove(b.dataset.rm, b.dataset.size, b.dataset.color || "");
     else if (b.dataset.fav) toggleFav(b.dataset.fav);
+    else if (b.dataset.share) shareProduct(b.dataset.share);
+    else if (b.dataset.g !== undefined || b.dataset.s !== undefined) { if (b.dataset.g !== undefined) fGender = fGender === b.dataset.g ? "" : b.dataset.g; else fSize = fSize === b.dataset.s ? "" : b.dataset.s; renderGrid(); }
     else if (b.id === "favFilter") { showFav = !showFav; activeCat = showFav ? null : activeCat; renderMenu(); renderGrid(); if (showFav) $("#ttl").scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
 
