@@ -1,24 +1,17 @@
 ---
 name: produto-por-codigo
-description: Use quando o usuário mandar foto de produto/etiqueta da loja João e Alice, ou pedir para localizar, cadastrar, acertar estoque ou preço de um produto. O produto é sempre identificado pelo CÓDIGO INTERNO da etiqueta (ex.: "Cód: 681"), que é o mesmo do sistema da loja e vai na coluna `ref` da tabela `products` no Supabase.
+description: Use quando o usuário mandar foto de produto/etiqueta da loja João e Alice, ou pedir para localizar, cadastrar, acertar estoque ou preço de um produto. O produto é identificado pelo CÓDIGO INTERNO da etiqueta (ex.: "Cód: 681"). Acerto de estoque é no sistema de gestão UNITEC da loja, NÃO no site (Supabase).
 ---
 
-# Localizar produto pelo código interno
+# Localizar produto pelo código interno (sistema Unitec)
 
 ## Regra
-O identificador do produto é o **código interno** impresso na etiqueta amarela ("Cód: 681").
-No sistema de gestão da loja, Código = Cód.Interno = Código Barra (ex.: 681 → MEIA BICHINHO).
-No site, esse código fica em `public.products.ref` (texto). **Nunca** use o `id` (aleatório, ex.: `xmae5ece4`) nem o nome para localizar.
-
-Supabase project: `wyfkfqeyrddxuzdftqsu`.
+- O identificador do produto é o **código interno** impresso na etiqueta amarela ("Cód: 681").
+- No **Unitec** (Cadastro de Produtos), Código = Cód.Interno = Código Barra (ex.: 681 → MEIA BICHINHO).
+- "Acertar estoque / colocar no sistema" = **sistema Unitec**. **Não** cadastrar nem alterar produtos no site (Supabase `products`) a menos que o usuário peça explicitamente o site.
 
 ## Passos
-1. Leia a etiqueta: código (`Cód`), descrição e preço (R$ … UN). Se algum estiver ilegível, pergunte antes de gravar.
-2. Localize: `select id, name, ref, price, stock, cat, active from public.products where ref = '<código>';`
-3. Se **existe**: atualize só o que foi pedido (`stock`, e `price` se a etiqueta divergir — avise a diferença).
-4. Se **não existe**: cadastre com `id` = `'xm' || substr(md5(random()::text),1,7)`, `name` = descrição da etiqueta (MAIÚSCULAS), `ref` = código, `price` = preço da etiqueta, `stock` = quantidade informada, `active` = true e `cat` = a categoria mais próxima (consulte `public.categories`).
-5. Confirme ao usuário em tabela: código, nome, preço, estoque, categoria.
-
-## Exemplo
-Etiqueta "Cód: 681 · MEIA BICHINHO · R$ 19,99", 48 unidades →
-`ref='681'`, `name='MEIA BICHINHO'`, `price=19.99`, `stock=48`, categoria ENXOVAL.
+1. Leia a etiqueta: código (`Cód`), descrição e preço (R$ … UN). Se ilegível, pergunte.
+2. O Unitec roda no computador da loja. Verifique se há computador conectado (`list_computer_folders` / computer use). Sem acesso, **não grave nada em outro lugar**: diga o que falta e passe ao usuário o passo a passo no Unitec:
+   - Cadastro de Produtos → buscar por Código Interno (ex.: 681) → confirmar descrição → acertar estoque para a quantidade informada (ajuste/acerto de estoque) → salvar.
+3. Confirme ao usuário: código, descrição, preço e quantidade.
